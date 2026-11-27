@@ -1,0 +1,540 @@
+[
+  {
+    "page": 1,
+    "pages": 1,
+    "per_page": 33,
+    "total": 33,
+    "sourceid": "2",
+    "lastupdated": "2026-11-11"
+  },
+  [
+    {
+      "indicator": {
+        "id": "AG.CON.FERT.ZS",
+        "value": "Fertilizer consumption (kilograms per hectare of arable land)"
+      },
+      "country": {
+        "id": "AU",
+        "value": "Australia"
+      },
+      "countryiso3code": "AUS",
+      "date": "1991",
+      "value": 74.9832635983264,
+      "unit": "",
+      "obs_status": "",
+      "decimal": 1
+    },
+    {
+      "indicator": {
+        "id": "AG.CON.FERT.ZS",
+        "value": "Fertilizer consumption (kilograms per hectare of arable land)"
+      },
+      "country": {
+        "id": "AU",
+        "value": "Australia"
+      },
+      "countryiso3code": "AUS",
+      "date": "1990",
+      "value": 68.9169615475348,
+      "unit": "",
+      "obs_status": "",
+      "decimal": 1
+    },
+    {
+      "indicator": {
+        "id": "AG.CON.FERT.ZS",
+        "value": "Fertilizer consumption (kilograms per hectare of arable land)"
+      },
+      "country": {
+        "id": "AU",
+        "value": "Australia"
+      },
+      "countryiso3code": "AUS",
+      "date": "1989",
+      "value": 79.878929651395,
+      "unit": "",
+      "obs_status": "",
+      "decimal": 1
+    },
+    {
+      "indicator": {
+        "id": "AG.CON.FERT.ZS",
+        "value": "Fertilizer consumption (kilograms per hectare of arable land)"
+      },
+      "country": {
+        "id": "AU",
+        "value": "Australia"
+      },
+      "countryiso3code": "AUS",
+      "date": "1988",
+      "value": 77.3586788707543,
+      "unit": "",
+      "obs_status": "",
+      "decimal": 1
+    },
+    {
+      "indicator": {
+        "id": "AG.CON.FERT.ZS",
+        "value": "Fertilizer consumption (kilograms per hectare of arable land)"
+      },
+      "country": {
+        "id": "AU",
+        "value": "Australia"
+      },
+      "countryiso3code": "AUS",
+      "date": "1987",
+      "value": 70.8993367346939,
+      "unit": "",
+      "obs_status": "",
+      "decimal": 1
+    },
+    {
+      "indicator": {
+        "id": "AG.CON.FERT.ZS",
+        "value": "Fertilizer consumption (kilograms per hectare of arable land)"
+      },
+      "country": {
+        "id": "AU",
+        "value": "Australia"
+      },
+      "countryiso3code": "AUS",
+      "date": "1986",
+      "value": 58.0646128548629,
+      "unit": "",
+      "obs_status": "",
+      "decimal": 1
+    },
+    {
+      "indicator": {
+        "id": "AG.CON.FERT.ZS",
+        "value": "Fertilizer consumption (kilograms per hectare of arable land)"
+      },
+      "country": {
+        "id": "AU",
+        "value": "Australia"
+      },
+      "countryiso3code": "AUS",
+      "date": "1985",
+      "value": 55.371559414206,
+      "unit": "",
+      "obs_status": "",
+      "decimal": 1
+    },
+    {
+      "indicator": {
+        "id": "AG.CON.FERT.ZS",
+        "value": "Fertilizer consumption (kilograms per hectare of arable land)"
+      },
+      "country": {
+        "id": "AU",
+        "value": "Australia"
+      },
+      "countryiso3code": "AUS",
+      "date": "1984",
+      "value": 57.7588205529233,
+      "unit": "",
+      "obs_status": "",
+      "decimal": 1
+    },
+    {
+      "indicator": {
+        "id": "AG.CON.FERT.ZS",
+        "value": "Fertilizer consumption (kilograms per hectare of arable land)"
+      },
+      "country": {
+        "id": "AU",
+        "value": "Australia"
+      },
+      "countryiso3code": "AUS",
+      "date": "1983",
+      "value": 62.0257156215907,
+      "unit": "",
+      "obs_status": "",
+      "decimal": 1
+    },
+    {
+      "indicator": {
+        "id": "AG.CON.FERT.ZS",
+        "value": "Fertilizer consumption (kilograms per hectare of arable land)"
+      },
+      "country": {
+        "id": "AU",
+        "value": "Australia"
+      },
+      "countryiso3code": "AUS",
+      "date": "1982",
+      "value": 59.3274700406316,
+      "unit": "",
+      "obs_status": "",
+      "decimal": 1
+    },
+    {
+      "indicator": {
+        "id": "AG.CON.FERT.ZS",
+        "value": "Fertilizer consumption (kilograms per hectare of arable land)"
+      },
+      "country": {
+        "id": "AU",
+        "value": "Australia"
+      },
+      "countryiso3code": "AUS",
+      "date": "1981",
+      "value": 66.7681883024251,
+      "unit": "",
+      "obs_status": "",
+      "decimal": 1
+    },
+    {
+      "indicator": {
+        "id": "AG.CON.FERT.ZS",
+        "value": "Fertilizer consumption (kilograms per hectare of arable land)"
+      },
+      "country": {
+        "id": "CA",
+        "value": "Canada"
+      },
+      "countryiso3code": "CAN",
+      "date": "1991",
+      "value": 52.594874781829,
+      "unit": "",
+      "obs_status": "",
+      "decimal": 1
+    },
+    {
+      "indicator": {
+        "id": "AG.CON.FERT.ZS",
+        "value": "Fertilizer consumption (kilograms per hectare of arable land)"
+      },
+      "country": {
+        "id": "CA",
+        "value": "Canada"
+      },
+      "countryiso3code": "CAN",
+      "date": "1990",
+      "value": 50.1330045688592,
+      "unit": "",
+      "obs_status": "",
+      "decimal": 1
+    },
+    {
+      "indicator": {
+        "id": "AG.CON.FERT.ZS",
+        "value": "Fertilizer consumption (kilograms per hectare of arable land)"
+      },
+      "country": {
+        "id": "CA",
+        "value": "Canada"
+      },
+      "countryiso3code": "CAN",
+      "date": "1989",
+      "value": 52.2979961371318,
+      "unit": "",
+      "obs_status": "",
+      "decimal": 1
+    },
+    {
+      "indicator": {
+        "id": "AG.CON.FERT.ZS",
+        "value": "Fertilizer consumption (kilograms per hectare of arable land)"
+      },
+      "country": {
+        "id": "CA",
+        "value": "Canada"
+      },
+      "countryiso3code": "CAN",
+      "date": "1988",
+      "value": 51.3750391821185,
+      "unit": "",
+      "obs_status": "",
+      "decimal": 1
+    },
+    {
+      "indicator": {
+        "id": "AG.CON.FERT.ZS",
+        "value": "Fertilizer consumption (kilograms per hectare of arable land)"
+      },
+      "country": {
+        "id": "CA",
+        "value": "Canada"
+      },
+      "countryiso3code": "CAN",
+      "date": "1987",
+      "value": 53.4845638876848,
+      "unit": "",
+      "obs_status": "",
+      "decimal": 1
+    },
+    {
+      "indicator": {
+        "id": "AG.CON.FERT.ZS",
+        "value": "Fertilizer consumption (kilograms per hectare of arable land)"
+      },
+      "country": {
+        "id": "CA",
+        "value": "Canada"
+      },
+      "countryiso3code": "CAN",
+      "date": "1986",
+      "value": 51.9661367517256,
+      "unit": "",
+      "obs_status": "",
+      "decimal": 1
+    },
+    {
+      "indicator": {
+        "id": "AG.CON.FERT.ZS",
+        "value": "Fertilizer consumption (kilograms per hectare of arable land)"
+      },
+      "country": {
+        "id": "CA",
+        "value": "Canada"
+      },
+      "countryiso3code": "CAN",
+      "date": "1985",
+      "value": 56.1820290975881,
+      "unit": "",
+      "obs_status": "",
+      "decimal": 1
+    },
+    {
+      "indicator": {
+        "id": "AG.CON.FERT.ZS",
+        "value": "Fertilizer consumption (kilograms per hectare of arable land)"
+      },
+      "country": {
+        "id": "CA",
+        "value": "Canada"
+      },
+      "countryiso3code": "CAN",
+      "date": "1984",
+      "value": 59.9543445529166,
+      "unit": "",
+      "obs_status": "",
+      "decimal": 1
+    },
+    {
+      "indicator": {
+        "id": "AG.CON.FERT.ZS",
+        "value": "Fertilizer consumption (kilograms per hectare of arable land)"
+      },
+      "country": {
+        "id": "CA",
+        "value": "Canada"
+      },
+      "countryiso3code": "CAN",
+      "date": "1983",
+      "value": 57.0842891307531,
+      "unit": "",
+      "obs_status": "",
+      "decimal": 1
+    },
+    {
+      "indicator": {
+        "id": "AG.CON.FERT.ZS",
+        "value": "Fertilizer consumption (kilograms per hectare of arable land)"
+      },
+      "country": {
+        "id": "CA",
+        "value": "Canada"
+      },
+      "countryiso3code": "CAN",
+      "date": "1982",
+      "value": 50.605718769925,
+      "unit": "",
+      "obs_status": "",
+      "decimal": 1
+    },
+    {
+      "indicator": {
+        "id": "AG.CON.FERT.ZS",
+        "value": "Fertilizer consumption (kilograms per hectare of arable land)"
+      },
+      "country": {
+        "id": "CA",
+        "value": "Canada"
+      },
+      "countryiso3code": "CAN",
+      "date": "1981",
+      "value": 47.9520922667455,
+      "unit": "",
+      "obs_status": "",
+      "decimal": 1
+    },
+    {
+      "indicator": {
+        "id": "AG.CON.FERT.ZS",
+        "value": "Fertilizer consumption (kilograms per hectare of arable land)"
+      },
+      "country": {
+        "id": "US",
+        "value": "United States"
+      },
+      "countryiso3code": "USA",
+      "date": "1991",
+      "value": 100.837018622564,
+      "unit": "",
+      "obs_status": "",
+      "decimal": 1
+    },
+    {
+      "indicator": {
+        "id": "AG.CON.FERT.ZS",
+        "value": "Fertilizer consumption (kilograms per hectare of arable land)"
+      },
+      "country": {
+        "id": "US",
+        "value": "United States"
+      },
+      "countryiso3code": "USA",
+      "date": "1990",
+      "value": 100.455773577263,
+      "unit": "",
+      "obs_status": "",
+      "decimal": 1
+    },
+    {
+      "indicator": {
+        "id": "AG.CON.FERT.ZS",
+        "value": "Fertilizer consumption (kilograms per hectare of arable land)"
+      },
+      "country": {
+        "id": "US",
+        "value": "United States"
+      },
+      "countryiso3code": "USA",
+      "date": "1989",
+      "value": 98.8163209036725,
+      "unit": "",
+      "obs_status": "",
+      "decimal": 1
+    },
+    {
+      "indicator": {
+        "id": "AG.CON.FERT.ZS",
+        "value": "Fertilizer consumption (kilograms per hectare of arable land)"
+      },
+      "country": {
+        "id": "US",
+        "value": "United States"
+      },
+      "countryiso3code": "USA",
+      "date": "1988",
+      "value": 95.6284200665439,
+      "unit": "",
+      "obs_status": "",
+      "decimal": 1
+    },
+    {
+      "indicator": {
+        "id": "AG.CON.FERT.ZS",
+        "value": "Fertilizer consumption (kilograms per hectare of arable land)"
+      },
+      "country": {
+        "id": "US",
+        "value": "United States"
+      },
+      "countryiso3code": "USA",
+      "date": "1987",
+      "value": 94.8042499811567,
+      "unit": "",
+      "obs_status": "",
+      "decimal": 1
+    },
+    {
+      "indicator": {
+        "id": "AG.CON.FERT.ZS",
+        "value": "Fertilizer consumption (kilograms per hectare of arable land)"
+      },
+      "country": {
+        "id": "US",
+        "value": "United States"
+      },
+      "countryiso3code": "USA",
+      "date": "1986",
+      "value": 93.1496445024366,
+      "unit": "",
+      "obs_status": "",
+      "decimal": 1
+    },
+    {
+      "indicator": {
+        "id": "AG.CON.FERT.ZS",
+        "value": "Fertilizer consumption (kilograms per hectare of arable land)"
+      },
+      "country": {
+        "id": "US",
+        "value": "United States"
+      },
+      "countryiso3code": "USA",
+      "date": "1985",
+      "value": 98.5597582083988,
+      "unit": "",
+      "obs_status": "",
+      "decimal": 1
+    },
+    {
+      "indicator": {
+        "id": "AG.CON.FERT.ZS",
+        "value": "Fertilizer consumption (kilograms per hectare of arable land)"
+      },
+      "country": {
+        "id": "US",
+        "value": "United States"
+      },
+      "countryiso3code": "USA",
+      "date": "1984",
+      "value": 105.16177136314,
+      "unit": "",
+      "obs_status": "",
+      "decimal": 1
+    },
+    {
+      "indicator": {
+        "id": "AG.CON.FERT.ZS",
+        "value": "Fertilizer consumption (kilograms per hectare of arable land)"
+      },
+      "country": {
+        "id": "US",
+        "value": "United States"
+      },
+      "countryiso3code": "USA",
+      "date": "1983",
+      "value": 98.8041274998003,
+      "unit": "",
+      "obs_status": "",
+      "decimal": 1
+    },
+    {
+      "indicator": {
+        "id": "AG.CON.FERT.ZS",
+        "value": "Fertilizer consumption (kilograms per hectare of arable land)"
+      },
+      "country": {
+        "id": "US",
+        "value": "United States"
+      },
+      "countryiso3code": "USA",
+      "date": "1982",
+      "value": 93.2428940430858,
+      "unit": "",
+      "obs_status": "",
+      "decimal": 1
+    },
+    {
+      "indicator": {
+        "id": "AG.CON.FERT.ZS",
+        "value": "Fertilizer consumption (kilograms per hectare of arable land)"
+      },
+      "country": {
+        "id": "US",
+        "value": "United States"
+      },
+      "countryiso3code": "USA",
+      "date": "1981",
+      "value": 106.998023893407,
+      "unit": "",
+      "obs_status": "",
+      "decimal": 1
+    }
+  ]
+]
