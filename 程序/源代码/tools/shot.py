@@ -28,7 +28,7 @@ sys.path.insert(0, str(ROOT))
 from PySide6.QtGui import QFont  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from app.core import auth, db  # noqa: E402
+from app.core import auth, db, store  # noqa: E402
 from app.ui.controller import load_summary  # noqa: E402
 from app.ui.login_window import LoginWindow  # noqa: E402
 from app.ui.main_window import MainWindow  # noqa: E402
@@ -66,7 +66,23 @@ def main() -> None:
         pass
     user = auth.login("demo", "demo1234")
 
+    # 给演示账户导入三份示例数据，并采用美国那一栏的推荐模型
+    samples = ROOT.parent / "示例数据"
+    imported = []
+    for name in ("加拿大", "美国", "澳大利亚"):
+        path = samples / f"{name}.csv"
+        if path.exists():
+            imported.append(store.import_dataset(user["id"], path)["code"])
     window = MainWindow(user, load_summary())
+    if imported:
+        page = window.pages["production"]
+        page.code = "USA" if "USA" in imported else imported[0]
+        page.country_box.setCurrentIndex(page.country_box.findData(page.code))
+        result = page.cache.get(page.code) or {}
+        best = result.get("best")
+        if best:
+            store.set_choice(user["id"], page.code, best)
+        page._refresh()
     window.show()
     settle()
 
@@ -74,10 +90,7 @@ def main() -> None:
     for index, key in enumerate(pages, start=3):
         window._select(key)
         settle()
-        if key == "production":
-            window.pages["production"].calc_btn.click()
-            settle()
-        elif key == "report":
+        if key == "report":
             window.pages["report"]._export_price()
             settle()
         window.grab().save(str(out / f"{index:02d}_{key}.png"))

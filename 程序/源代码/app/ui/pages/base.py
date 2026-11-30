@@ -42,6 +42,20 @@ def make_card(
     return card
 
 
+def clear_layout(layout) -> None:
+    """清空布局里的控件（用于整页重建）。"""
+    while layout.count():
+        item = layout.takeAt(0)
+        widget = item.widget()
+        if widget is not None:
+            widget.setParent(None)
+            widget.deleteLater()
+            continue
+        child = item.layout()
+        if child is not None:
+            clear_layout(child)
+
+
 def muted_label(text: str, wrap: bool = False) -> QWidget:
     from PySide6.QtWidgets import QLabel
 

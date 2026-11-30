@@ -56,6 +56,14 @@ CREATE TABLE IF NOT EXISTS activity (
     created_at TEXT    NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS model_choices (
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    code       TEXT    NOT NULL,
+    model      TEXT    NOT NULL,
+    updated_at TEXT    NOT NULL,
+    PRIMARY KEY (user_id, code)
+);
+
 CREATE INDEX IF NOT EXISTS idx_datasets_user ON datasets(user_id);
 CREATE INDEX IF NOT EXISTS idx_forecasts_user ON forecasts(user_id);
 CREATE INDEX IF NOT EXISTS idx_activity_user ON activity(user_id);

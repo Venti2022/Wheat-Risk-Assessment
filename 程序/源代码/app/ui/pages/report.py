@@ -10,6 +10,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
 
 from ... import config
+from ...core import models, store
 from .base import Page, make_card
 
 COUNTRIES = {"CAN": "加拿大", "USA": "美国", "AUS": "澳大利亚"}
@@ -52,7 +53,7 @@ class ReportPage(Page):
         content_card = make_card("导出内容")
         lines = (
             ("价格预测", "目标月、步数、结果类型、美国 / 加拿大 / 澳大利亚预测单价（美元/吨），12 期。"),
-            ("产量选型", "国家、候选模型、历史 MAE（万吨）、2025 误差率、结论（采用 / 备选）。"),
+            ("产量选型", "本账户导入的每个国家：候选模型、历史 MAE（万吨）、2025 误差率、结论（已采用 / 推荐 / 备选）。"),
             ("回测误差", "预测步数、国家、MAE、RMSE、平均误差、误差标准差、名义 95% 区间半宽。"),
         )
         for title, detail in lines:
@@ -71,8 +72,8 @@ class ReportPage(Page):
 
         note_card = make_card("说明")
         note = QLabel(
-            "三份 CSV 都取自当前程序内置的建模结果；文件按时间戳命名，重复导出不会覆盖旧文件。"
-            "阶段汇报 PPT 由小组另行制作，程序不再生成 PPT。"
+            "产量部分来自本账户导入的数据，价格与回测部分取程序内置结果；"
+            "文件按时间戳命名，重复导出不会覆盖旧文件。阶段汇报 PPT 由小组另行制作，程序不再生成 PPT。"
         )
         note.setObjectName("Caption")
         note.setWordWrap(True)
@@ -97,17 +98,31 @@ class ReportPage(Page):
         self._write("价格预测", header, rows)
 
     def _export_production(self) -> None:
+        datasets = store.list_datasets(self.user["id"])
+        if not datasets:
+            self.status.setText("还没有导入产量数据：先到「产量预测」页导入 CSV。")
+            return
         header = ["国家", "候选模型", "历史 MAE（万吨）", "2025 误差率", "结论"]
         rows = []
-        for code, items in self.summary.get("production", {}).get("candidates", {}).items():
-            for item in items:
+        for code in store.COUNTRY_ORDER:
+            if code not in datasets:
+                continue
+            result = models.evaluate(store.load_points(self.user["id"], code))
+            chosen = store.get_choice(self.user["id"], code)
+            for item in result["results"]:
+                if item["key"] == chosen:
+                    verdict = "已采用"
+                elif item["recommended"]:
+                    verdict = "推荐"
+                else:
+                    verdict = "备选"
                 rows.append(
                     [
                         COUNTRIES.get(code, code),
-                        item.get("model", ""),
-                        f"{item.get('mae_wt', 0):.2f}",
-                        f"{item.get('err_pct', 0):.2f}%",
-                        "采用" if item.get("adopted") else "备选",
+                        item["label"],
+                        f"{item['mae_wt']:.2f}" if item["mae_wt"] is not None else "—",
+                        f"{item['err_pct']:.2f}%" if item["err_pct"] is not None else "—",
+                        verdict,
                     ]
                 )
         self._write("产量选型", header, rows)

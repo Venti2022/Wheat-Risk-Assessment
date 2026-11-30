@@ -44,8 +44,8 @@ class MainWindow(FramelessWindow):
     logout_requested = Signal()
 
     NAV_ITEMS = [
-        ("overview", "数据总览", "grid", "三国模型与预测结果一览"),
-        ("production", "产量预测", "bars", "2025/26 市场年 · 候选模型对比与基准复算"),
+        ("overview", "数据总览", "grid", "本账户数据与价格预测"),
+        ("production", "产量预测", "bars", "导入本账户数据 · 候选模型对比与采用"),
         ("price", "价格预测", "line", "月度出口单价 · 12 步递推与预测区间"),
         ("errors", "误差分析", "target", "回测误差 · 课程方法对照"),
         ("report", "数据导出", "doc", "把当前结果导出为 CSV"),
@@ -189,8 +189,8 @@ class MainWindow(FramelessWindow):
     def _build_pages(self) -> QWidget:
         self.stack = QStackedWidget()
         self.pages = {
-            "overview": OverviewPage(self.summary),
-            "production": ProductionPage(self.summary),
+            "overview": OverviewPage(self.user, self.summary),
+            "production": ProductionPage(self.user, self.summary),
             "price": PricePage(self.summary),
             "errors": ErrorsPage(self.summary),
             "report": ReportPage(self.user, self.summary),
@@ -202,6 +202,9 @@ class MainWindow(FramelessWindow):
 
     def _select(self, key: str) -> None:
         page = self.pages[key]
+        reload = getattr(page, "reload", None)
+        if callable(reload):
+            reload()
         self.stack.setCurrentWidget(page)
         self._nav_buttons[key].setChecked(True)
         for nav_key, _text, _icon, subtitle in self.NAV_ITEMS:

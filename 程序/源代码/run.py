@@ -40,10 +40,12 @@ def main() -> int:
 
         db.init_db()
         summary = load_summary()
+        countries = sum(1 for _ in config.data_root().glob("users"))
         print(
             "selftest ok",
             config.APP_VERSION,
-            "panel_rows=", summary.get("panel", {}).get("rows"),
+            "price_forecast=", len(summary.get("price", {}).get("forecast", [])),
+            "user_dirs=", countries,
             "data_root=", config.data_root(),
         )
         return 0

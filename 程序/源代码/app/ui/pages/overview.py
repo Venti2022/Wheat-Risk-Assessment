@@ -1,11 +1,12 @@
-"""数据总览：关键指标 + 三国采用模型 + 出口单价走势。"""
+"""数据总览：本账户数据状态 + 价格走势。"""
 
 from __future__ import annotations
 
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
+from ...core import models, store
 from ..widgets import KpiCard, LineChart, legend_item, make_table, set_rows
-from .base import Page, make_card
+from .base import Page, clear_layout, make_card
 
 COUNTRIES = [
     ("USA", "美国", "#C8862B"),
@@ -15,36 +16,37 @@ COUNTRIES = [
 
 
 def _short_model(name: str) -> str:
-    """“四源投入 · 上年产量锚定岭回归”在窄表里只显示后半段。"""
+    """“多源特征 · 岭回归”在窄表里只显示后半段。"""
     if "·" in name:
         return name.split("·")[-1].strip()
     return name
 
 
 class OverviewPage(Page):
-    def __init__(self, summary: dict, parent: QWidget | None = None):
+    def __init__(self, user: dict, summary: dict, parent: QWidget | None = None):
         super().__init__(parent)
+        self.user = user
+        self.uid = user["id"]
         self.summary = summary
         self._build()
 
+    def reload(self) -> None:
+        """重新读账户数据并整页重建（切换页面时调用）。"""
+        clear_layout(self.vbox)
+        self._build()
+
     def _build(self) -> None:
-        production = self.summary.get("production", {})
         price = self.summary.get("price", {})
+        datasets = store.list_datasets(self.uid)
+        total_rows = sum(item["rows"] for item in datasets.values())
+        chosen = sum(1 for code in datasets if store.get_choice(self.uid, code))
 
         kpi_row = QHBoxLayout()
         kpi_row.setSpacing(14)
         kpis = [
-            ("覆盖国家", "3", "加拿大 · 美国 · 澳大利亚"),
-            (
-                "训练样本",
-                str(self.summary.get("panel", {}).get("rows", 120)),
-                "3 国 × 40 年（1986–2025）",
-            ),
-            (
-                "特征变量",
-                str(self.summary.get("panel", {}).get("features", 18)),
-                "滞后异常项 + 五年产量均值",
-            ),
+            ("已导入国家", f"{len(datasets)}/3", "加拿大 · 美国 · 澳大利亚"),
+            ("已导入记录", str(total_rows), "保存在本账户 datasets 目录"),
+            ("已选定模型", f"{chosen}/{len(datasets)}" if datasets else "0/0", "到产量页点「采用」"),
             (
                 "价格预测",
                 f"{len(price.get('forecast', []))} 期",
@@ -52,65 +54,66 @@ class OverviewPage(Page):
             ),
         ]
         for label, value, sub in kpis:
-            card = KpiCard(label, value, sub)
-            kpi_row.addWidget(card, 1)
+            kpi_row.addWidget(KpiCard(label, value, sub), 1)
         self.vbox.addLayout(kpi_row)
 
         middle = QHBoxLayout()
         middle.setSpacing(16)
-        middle.addWidget(self._build_model_card(production), 5)
+        middle.addWidget(self._build_model_card(datasets), 5)
         middle.addWidget(self._build_chart_card(price), 6)
         self.vbox.addLayout(middle)
 
         self.vbox.addWidget(self._build_notes_card())
         self.vbox.addStretch(1)
 
-    # ------------------------------------------------------------------ 模型一览
-    def _build_model_card(self, production: dict) -> QWidget:
-        card = make_card("三国采用模型", "按各国选型标准确定的 2025/26 预测方案")
+    # ------------------------------------------------------------------ 数据状态
+    def _build_model_card(self, datasets: dict[str, dict]) -> QWidget:
+        card = make_card("本账户产量数据", "每个账户只看自己导入的数据，互不可见")
+
+        if not datasets:
+            hint = QLabel(
+                "还没有导入任何国家。到「产量预测」点「导入数据…」，"
+                "或在程序目录的「示例数据」里取加拿大 / 美国 / 澳大利亚三份 CSV。"
+            )
+            hint.setObjectName("Caption")
+            hint.setWordWrap(True)
+            card.body.addWidget(hint)
+            card.body.addStretch(1)
+            return card
+
         table = make_table(
-            ["国家", "采用模型", "历史 MAE", "2025 误差率"],
-            widths=[76, 0, 82, 86],
-            stretch_col=1,
+            ["国家", "状态", "记录数", "采用模型"],
+            widths=[76, 62, 62, 0],
+            stretch_col=3,
         )
         rows = []
-        full_names = []
-        adopted = production.get("adopted", {})
-        for code, name, _color in COUNTRIES:
-            item = adopted.get(code, {})
-            full = item.get("model", "—")
-            full_names.append(full)
+        for code in store.COUNTRY_ORDER:
+            meta = datasets.get(code)
+            if not meta:
+                rows.append([store.COUNTRY_NAMES[code], "未导入", "—", "—"])
+                continue
+            choice = store.get_choice(self.uid, code)
             rows.append(
                 [
-                    name,
-                    _short_model(full),
-                    f"{item.get('mae_wt', 0):.2f}",
-                    f"{item.get('err_pct', 0):.2f}%",
+                    store.COUNTRY_NAMES[code],
+                    "已导入",
+                    str(meta["rows"]),
+                    _short_model(models.MODEL_LABELS.get(choice, "")) if choice else "未选定",
                 ]
             )
-        set_rows(table, rows, column_colors={2: "#43524B", 3: "#1E6B4F"}, bold_columns={1})
-        for index, full in enumerate(full_names):
-            table.item(index, 1).setToolTip(full)
+        set_rows(
+            table,
+            rows,
+            column_colors={1: "#1E6B4F", 2: "#43524B", 3: "#43524B"},
+            bold_columns={0},
+        )
         table.setFixedHeight(3 * 38 + 38)
         card.body.addWidget(table)
 
-        hint = QLabel("MAE 单位为万吨；2025 误差率 = |预测 − USDA 核验| ÷ 核验。")
+        hint = QLabel("记录数为导入的年度行数；采用模型可在「产量预测」页随时改选。")
         hint.setObjectName("Caption")
         hint.setWordWrap(True)
         card.body.addWidget(hint)
-
-        pairs = []
-        actual = production.get("actual_mt", {})
-        for code, name, _color in COUNTRIES:
-            pred = adopted.get(code, {}).get("pred_mt")
-            if pred is not None and code in actual:
-                pairs.append(f"{name} {pred:.2f} / {actual[code]:.2f}")
-        if pairs:
-            compare = QLabel("预测/核验（Mt）：" + " · ".join(pairs))
-            compare.setObjectName("Caption")
-            compare.setWordWrap(True)
-            card.body.addWidget(compare)
-
         card.body.addStretch(1)
         return card
 
@@ -166,15 +169,15 @@ class OverviewPage(Page):
 
     # ------------------------------------------------------------------ 数据口径
     def _build_notes_card(self) -> QWidget:
-        card = make_card("数据口径与特征来源", "全部为公开数据；预测 t 年只使用当时已公布的滞后信息")
+        card = make_card("数据口径与来源", "产量数据由各账户自行导入；价格与误差结果随程序内置")
         row = QHBoxLayout()
         row.setSpacing(28)
 
         notes = [
             (
                 "产量数据",
-                "USDA PSD 市场年 1961–2024（产量、面积、单产、库存、消费、贸易）"
-                "与 FAOSTAT 收获年 1981–2023；标签取 USDA 市场年产量。",
+                "本账户导入的年度 CSV（年份 + 产量，可带五年均值与 18 项特征）。"
+                "程序不带内置国家数据，示例文件在「示例数据」目录。",
             ),
             (
                 "价格数据",
@@ -182,9 +185,9 @@ class OverviewPage(Page):
                 "样本 2016-03 至 2026-09，共 378 个国家—月观测。",
             ),
             (
-                "特征口径",
-                "预测 t 年用 t−1 的 USDA / NASA / NOAA / Pink Sheet、t−2 的 FAOSTAT / WDI，"
-                "统一取滞后值并做异常标准化，避免信息泄漏。",
+                "预测口径",
+                "产量用导入数据现场拟合与滚动回测；价格用 t−1 滞后项递推，"
+                "12 月起的年份按基准价不变情景外推。",
             ),
         ]
         for title, text in notes:
