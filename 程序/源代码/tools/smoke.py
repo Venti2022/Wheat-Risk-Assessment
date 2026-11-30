@@ -88,40 +88,103 @@ def main() -> None:
     alice = controller.main.user
     check("salt" not in alice and "pwd_hash" not in alice, "账户对象不含盐值/散列")
 
-    # 2) 新账户没有任何国家数据
-    check(store.list_datasets(alice["id"]) == {}, "新账户默认没有产量数据")
+    # 2) 新账户没有任何数据
+    check(store.list_production(alice["id"]) == {}, "新账户默认没有产量数据")
+    check(not store.has_price(alice["id"]), "新账户默认没有价格数据")
     page = controller.main.pages["production"]
     check(page.empty_card.isVisible() or not page.data_box.isVisible(), "产量页显示空状态")
+    price_page = controller.main.pages["price"]
+    check(
+        price_page.empty_card.isVisible() or not price_page.data_box.isVisible(),
+        "价格页显示空状态",
+    )
 
     # 3) 导入三个示例文件
-    codes = []
+    imported = []
     for name in ("加拿大", "美国", "澳大利亚"):
         path = SAMPLES / f"{name}.csv"
-        info = store.import_dataset(alice["id"], path)
-        codes.append(info["code"])
-    datasets = store.list_datasets(alice["id"])
+        info = store.import_production(alice["id"], path)
+        imported.append(info["country"])
+    datasets = store.list_production(alice["id"])
     check(len(datasets) == 3, "三国数据都已导入")
-    check(store.dataset_path(alice["id"], "CAN").exists(), "数据文件落在本账户 datasets 目录")
+    check(imported == ["加拿大", "美国", "澳大利亚"], "国家名从文件里识别")
+    check(store.dataset_path(alice["id"], "美国").exists(), "数据文件落在本账户 datasets 目录")
 
     # 4) 建模与采用
-    points = store.load_points(alice["id"], "USA")
+    points = store.load_production(alice["id"], "美国")
     result = models.evaluate(points)
     check(result["best"] is not None, "美国数据能算出推荐模型")
     check(len(result["results"]) >= 6, "候选模型至少 6 个")
-    store.set_choice(alice["id"], "USA", result["best"])
-    check(store.get_choice(alice["id"], "USA") == result["best"], "采用结果写入数据库")
+    check(result["target_year"] == 2026, "目标年是数据最后一年 +1")
+    store.set_choice(alice["id"], "美国", result["best"])
+    check(store.get_choice(alice["id"], "美国") == result["best"], "采用结果写入数据库")
 
     page.reload()
-    page.code = "USA"
-    page.country_box.setCurrentIndex(page.country_box.findData("USA"))
+    page.country = "美国"
+    page._refresh()
     pump()
     check("Mt" in page.kpi_pred.value_label.text(), "产量页显示采用模型的预测值")
+    check("2026" in page.kpi_pred.caption_label.text(), "产量页 KPI 标明 2026 年")
 
-    # 5) 导出产量选型
+    # 4b) 价格导入与回归
+    price_info = store.import_price(alice["id"], SAMPLES / "出口单价.csv")
+    check(store.has_price(alice["id"]), "价格数据导入成功")
+    check(len(price_info["countries"]) == 3, "价格文件里的三国都识别出来")
+    parsed = store.load_price(alice["id"])
+    price_result = models.evaluate_price(parsed)
+    check(abs(price_result["fit"]["beta1"] - 0.8376) < 0.01, "共用斜率 β₁ 复现")
+    check(len(price_result["forecast"]) == 12, "递推 12 步")
+    check(
+        max(v["mae"] for v in price_result["backtest"].values()) < 10,
+        "回测 MAE 在合理范围",
+    )
+
+    # 5) 导出产量选型与价格预测
     report = controller.main.pages["report"]
     report._export_production()
     pump()
     check("已导出" in report.status.text(), "产量选型 CSV 导出成功")
+    report._export_price()
+    pump()
+    check("已导出" in report.status.text(), "价格预测 CSV 导出成功")
+    check(hasattr(report, "_generate_report"), "数据导出页有分析报告入口")
+
+    # 5b) 手动录入与 PDF 报告
+    manual = store.save_production(
+        alice["id"],
+        "测试国",
+        [
+            {"year": 2010 + index, "production": 30e6 + index * 0.6e6, "mean5": None}
+            for index in range(10)
+        ],
+    )
+    check(manual["country"] == "测试国", "手动录入能新建国家")
+    check("测试国" in store.list_production(alice["id"]), "手动录入写进数据集")
+    check(store.dataset_path(alice["id"], "测试国").exists(), "手动录入落到本账户目录")
+
+    from app.core import report as core_report
+
+    production = []
+    for country in store.list_production(alice["id"]):
+        points = store.load_production(alice["id"], country)
+        result = models.evaluate(points)
+        chosen = store.get_choice(alice["id"], country)
+        production.append(
+            {
+                "country": country,
+                "rows": len(points),
+                "year_min": points[0]["year"],
+                "year_max": points[-1]["year"],
+                "result": result,
+                "chosen": chosen,
+                "chosen_label": None,
+            }
+        )
+    html_text = core_report.build_html(alice, production, price_result)
+    pdf_path = core_report.report_path(alice["id"])
+    core_report.render_pdf(html_text, pdf_path)
+    check(pdf_path.exists() and pdf_path.stat().st_size > 5000, "分析报告 PDF 生成")
+    store.remove_production(alice["id"], "测试国")
 
     # 6) 账户隔离
     controller.main._logout()
@@ -137,15 +200,18 @@ def main() -> None:
     login._do_login()
     pump()
     bob = controller.main.user
-    check(store.list_datasets(bob["id"]) == {}, "bob 看不到 alice 导入的数据")
-    check(store.get_choice(bob["id"], "USA") is None, "bob 没有 alice 的模型选择")
-    check(store.dataset_path(alice["id"], "USA").exists(), "alice 的数据文件仍在")
+    check(store.list_production(bob["id"]) == {}, "bob 看不到 alice 导入的数据")
+    check(not store.has_price(bob["id"]), "bob 看不到 alice 的价格数据")
+    check(store.get_choice(bob["id"], "美国") is None, "bob 没有 alice 的模型选择")
+    check(store.dataset_path(alice["id"], "美国").exists(), "alice 的数据文件仍在")
 
     # 7) 移除数据
-    store.remove_dataset(alice["id"], "CAN")
-    check(not store.dataset_path(alice["id"], "CAN").exists(), "移除后文件被删除")
-    check("CAN" not in store.list_datasets(alice["id"]), "移除后数据库记录被删除")
-    check(store.get_choice(alice["id"], "CAN") is None, "移除后模型选择被清空")
+    store.remove_production(alice["id"], "加拿大")
+    check(not store.dataset_path(alice["id"], "加拿大").exists(), "移除后文件被删除")
+    check("加拿大" not in store.list_production(alice["id"]), "移除后数据库记录被删除")
+    check(store.get_choice(alice["id"], "加拿大") is None, "移除后模型选择被清空")
+    store.remove_price(alice["id"])
+    check(not store.has_price(alice["id"]), "移除后价格数据被清空")
 
     # 8) 数据库不存明文口令
     db_bytes = Path(config.data_root(), "app.db").read_bytes()

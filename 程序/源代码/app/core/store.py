@@ -1,34 +1,19 @@
-"""每个账户自己的产量数据：导入、落盘、读取、模型选择。
+"""每个账户自己的数据：产量（按国家）与出口单价，导入、落盘、读取、模型选择。
 
-数据只存在 `用户数据/users/u<id>/datasets/` 下，数据库里只记元信息，
-因此换账户看不到别人的数据，换机器把 `用户数据/` 拷走即可。
+程序不预设任何国家或年份：国家名来自文件名或 `国家` 列，能导入几个就算几个。
+数据只存在 `用户数据/users/u<id>/datasets/` 下，数据库里只记元信息。
 """
 
 from __future__ import annotations
 
 import csv
+import re
 import shutil
 from datetime import datetime
 from pathlib import Path
 
 from .. import config
 from . import db
-
-COUNTRY_NAMES = {"CAN": "加拿大", "USA": "美国", "AUS": "澳大利亚"}
-COUNTRY_ORDER = ("CAN", "USA", "AUS")
-
-_ALIASES = {
-    "can": "CAN",
-    "canada": "CAN",
-    "加拿大": "CAN",
-    "usa": "USA",
-    "us": "USA",
-    "united states": "USA",
-    "美国": "USA",
-    "aus": "AUS",
-    "australia": "AUS",
-    "澳大利亚": "AUS",
-}
 
 YEAR_KEYS = ("年份", "年", "目标市场年", "market_year", "year")
 PROD_KEYS = ("产量_吨", "产量", "production_t", "production", "实际训练标签_吨")
@@ -37,8 +22,14 @@ MEAN5_KEYS = ("五年均值_吨", "五年均值", "mean5_t")
 CODE_KEYS = ("国家代码", "代码", "code", "country_code")
 NAME_KEYS = ("国家", "country", "country_name")
 
-# 这些列不当作特征
-_RESERVED = set(YEAR_KEYS + PROD_KEYS + VERIFY_KEYS + MEAN5_KEYS + CODE_KEYS + NAME_KEYS)
+MONTH_KEYS = ("月份", "月", "month", "date")
+PRICE_KEYS = ("出口单价", "单价", "价格", "price", "出口单价_美元吨")
+HRW_KEYS = ("基准价", "HRW", "hrw", "基准价_美元吨", "世界银行基准价")
+
+_RESERVED = set(
+    YEAR_KEYS + PROD_KEYS + VERIFY_KEYS + MEAN5_KEYS + CODE_KEYS + NAME_KEYS
+)
+_BAD_CHARS = re.compile(r'[\\/:*?"<>|]+')
 
 
 class DatasetError(Exception):
@@ -52,8 +43,13 @@ def datasets_dir(user_id: int) -> Path:
     return path
 
 
-def dataset_path(user_id: int, code: str) -> Path:
-    return datasets_dir(user_id) / f"{code}.csv"
+def dataset_path(user_id: int, name: str) -> Path:
+    return datasets_dir(user_id) / f"{safe_name(name)}.csv"
+
+
+def safe_name(name: str) -> str:
+    cleaned = _BAD_CHARS.sub("_", (name or "").strip())
+    return cleaned or "数据"
 
 
 # --------------------------------------------------------------------------- 解析
@@ -77,22 +73,7 @@ def _number(text: str) -> float | None:
         return None
 
 
-def detect_country(filename: str, rows: list[dict]) -> str | None:
-    stem = Path(filename).stem.lower()
-    for alias, code in _ALIASES.items():
-        if alias in stem:
-            return code
-    for row in rows[:3]:
-        for key in CODE_KEYS + NAME_KEYS:
-            value = (row.get(key) or "").strip()
-            code = _ALIASES.get(value.lower())
-            if code:
-                return code
-    return None
-
-
-def parse_csv(path: Path) -> dict:
-    """把 CSV 解析成 {points, features, country}，格式不对时抛 DatasetError。"""
+def _read_rows(path: Path) -> tuple[list[str], list[dict]]:
     try:
         with path.open(encoding="utf-8-sig", newline="") as handle:
             reader = csv.DictReader(handle)
@@ -105,10 +86,39 @@ def parse_csv(path: Path) -> dict:
         raise DatasetError("文件不是 UTF-8 编码，请另存为 CSV UTF-8 后再导入") from exc
     except OSError as exc:
         raise DatasetError(f"读不了这个文件：{exc}") from exc
-
     if not rows:
         raise DatasetError("文件里没有数据行")
+    return headers, rows
 
+
+def _first_text(rows: list[dict], keys: tuple[str, ...]) -> str:
+    for row in rows[:5]:
+        for key in keys:
+            value = (row.get(key) or "").strip()
+            if value:
+                return value
+    return ""
+
+
+def _clean_country(value: str) -> str:
+    name = (value or "").strip()
+    for suffix in ("产量", "数据", "面板", "年度"):
+        if name.endswith(suffix):
+            name = name[: -len(suffix)]
+    return name.strip()
+
+
+def detect_country(filename: str, rows: list[dict]) -> str:
+    """国家名优先取 `国家` / `国家代码` 列，其次用文件名（去掉“产量/数据”等后缀）。"""
+    from_column = _first_text(rows, NAME_KEYS) or _first_text(rows, CODE_KEYS)
+    if from_column:
+        return _clean_country(from_column)
+    return _clean_country(Path(filename).stem)
+
+
+# --------------------------------------------------------------------------- 产量
+def parse_production(path: Path) -> dict:
+    headers, rows = _read_rows(path)
     year_key = _pick(headers, YEAR_KEYS)
     prod_key = _pick(headers, PROD_KEYS)
     if not year_key or not prod_key:
@@ -154,39 +164,93 @@ def parse_csv(path: Path) -> dict:
     }
 
 
-# --------------------------------------------------------------------------- 导入 / 读取
-def import_dataset(user_id: int, source: Path, code: str | None = None) -> dict:
-    parsed = parse_csv(source)
-    code = code or parsed["country"]
-    if code not in COUNTRY_NAMES:
-        raise DatasetError("认不出是哪个国家，请在文件名里带上「加拿大 / 美国 / 澳大利亚」")
-
-    target = dataset_path(user_id, code)
-    if source.resolve() != target.resolve():
-        shutil.copyfile(source, target)
-
-    rows = len(parsed["points"])
+def _register_production(
+    user_id: int, country: str, filename: str, rows: int
+) -> None:
     with db.connect() as con:
         con.execute(
             "DELETE FROM datasets WHERE user_id = ? AND kind = 'production' AND name = ?",
-            (user_id, code),
+            (user_id, country),
         )
         con.execute(
             "INSERT INTO datasets (user_id, name, kind, filename, rows, created_at)"
             " VALUES (?, ?, 'production', ?, ?, ?)",
-            (user_id, code, target.name, rows, datetime.now().strftime("%Y-%m-%d %H:%M:%S")),
+            (
+                user_id,
+                country,
+                filename,
+                rows,
+                datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            ),
         )
 
+
+def import_production(user_id: int, source: Path) -> dict:
+    parsed = parse_production(source)
+    country = parsed["country"]
+    if not country:
+        raise DatasetError("认不出国家：请在文件名或「国家」列里写上国家名")
+
+    target = dataset_path(user_id, country)
+    if source.resolve() != target.resolve():
+        shutil.copyfile(source, target)
+
+    _register_production(user_id, country, target.name, len(parsed["points"]))
+
     return {
-        "code": code,
-        "rows": rows,
+        "country": country,
+        "rows": len(parsed["points"]),
         "year_min": parsed["points"][0]["year"],
         "year_max": parsed["points"][-1]["year"],
         "features": parsed["features"],
     }
 
 
-def list_datasets(user_id: int) -> dict[str, dict]:
+def _num_text(value: float | None) -> str:
+    if value is None:
+        return ""
+    return f"{value:.6f}".rstrip("0").rstrip(".")
+
+
+def save_production(user_id: int, country: str, points: list[dict]) -> dict:
+    """把界面里手填的年度产量存成 CSV，并登记到 datasets。"""
+    name = _clean_country(country)
+    if not name:
+        raise DatasetError("请填一个国家和一份数据")
+    cleaned = []
+    for item in points:
+        year = item.get("year")
+        production = item.get("production")
+        mean5 = item.get("mean5")
+        if year is None or production is None:
+            continue
+        cleaned.append({"year": int(year), "production": production, "mean5": mean5})
+    cleaned.sort(key=lambda item: item["year"])
+    if len(cleaned) < 8:
+        raise DatasetError(f"有效产量只有 {len(cleaned)} 年，至少要 8 年才能建模")
+
+    target = dataset_path(user_id, name)
+    has_mean5 = any(item["mean5"] is not None for item in cleaned)
+    with target.open("w", encoding="utf-8-sig", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["年份", "产量_吨"] + (["五年均值_吨"] if has_mean5 else []))
+        for item in cleaned:
+            row = [item["year"], _num_text(item["production"])]
+            if has_mean5:
+                row.append(_num_text(item["mean5"]))
+            writer.writerow(row)
+
+    _register_production(user_id, name, target.name, len(cleaned))
+    return {
+        "country": name,
+        "rows": len(cleaned),
+        "year_min": cleaned[0]["year"],
+        "year_max": cleaned[-1]["year"],
+        "features": [],
+    }
+
+
+def list_production(user_id: int) -> dict[str, dict]:
     with db.connect() as con:
         rows = con.execute(
             "SELECT name, filename, rows, created_at FROM datasets"
@@ -203,42 +267,140 @@ def list_datasets(user_id: int) -> dict[str, dict]:
     }
 
 
-def load_points(user_id: int, code: str) -> list[dict]:
-    path = dataset_path(user_id, code)
+def load_production(user_id: int, country: str) -> list[dict]:
+    path = dataset_path(user_id, country)
     if not path.exists():
         return []
-    return parse_csv(path)["points"]
+    return parse_production(path)["points"]
 
 
-def remove_dataset(user_id: int, code: str) -> None:
+def remove_production(user_id: int, country: str) -> None:
     with db.connect() as con:
         con.execute(
             "DELETE FROM datasets WHERE user_id = ? AND kind = 'production' AND name = ?",
-            (user_id, code),
+            (user_id, country),
         )
-        con.execute("DELETE FROM model_choices WHERE user_id = ? AND code = ?", (user_id, code))
-    path = dataset_path(user_id, code)
+        con.execute(
+            "DELETE FROM model_choices WHERE user_id = ? AND code = ?", (user_id, country)
+        )
+    path = dataset_path(user_id, country)
     if path.exists():
         path.unlink()
 
 
 # --------------------------------------------------------------------------- 模型选择
-def get_choice(user_id: int, code: str) -> str | None:
+def get_choice(user_id: int, country: str) -> str | None:
     with db.connect() as con:
         row = con.execute(
-            "SELECT model FROM model_choices WHERE user_id = ? AND code = ?", (user_id, code)
+            "SELECT model FROM model_choices WHERE user_id = ? AND code = ?",
+            (user_id, country),
         ).fetchone()
     return row["model"] if row else None
 
 
-def set_choice(user_id: int, code: str, model: str | None) -> None:
+def set_choice(user_id: int, country: str, model: str | None) -> None:
     with db.connect() as con:
         if model is None:
-            con.execute("DELETE FROM model_choices WHERE user_id = ? AND code = ?", (user_id, code))
+            con.execute(
+                "DELETE FROM model_choices WHERE user_id = ? AND code = ?", (user_id, country)
+            )
             return
         con.execute(
             "INSERT INTO model_choices (user_id, code, model, updated_at) VALUES (?, ?, ?, ?)"
             " ON CONFLICT(user_id, code) DO UPDATE SET model = excluded.model,"
             " updated_at = excluded.updated_at",
-            (user_id, code, model, datetime.now().strftime("%Y-%m-%d %H:%M:%S")),
+            (user_id, country, model, datetime.now().strftime("%Y-%m-%d %H:%M:%S")),
         )
+
+
+# --------------------------------------------------------------------------- 价格
+def parse_price(path: Path) -> dict:
+    headers, rows = _read_rows(path)
+    month_key = _pick(headers, MONTH_KEYS)
+    price_key = _pick(headers, PRICE_KEYS)
+    hrw_key = _pick(headers, HRW_KEYS)
+    name_key = _pick(headers, NAME_KEYS + CODE_KEYS)
+    if not month_key or not price_key:
+        raise DatasetError("缺少必需列：月份（或 month）与出口单价（或 价格 / price）")
+    if not name_key:
+        raise DatasetError("缺少「国家」列：一份价格文件里可以放多个国家，用这一列区分")
+
+    data = {}
+    for row in rows:
+        month = (row.get(month_key) or "").strip()
+        if not re.fullmatch(r"\d{4}-\d{1,2}", month):
+            continue
+        country = _clean_country(row.get(name_key, ""))
+        price = _number(row.get(price_key, ""))
+        if not country or price is None:
+            continue
+        hrw = _number(row.get(hrw_key, "")) if hrw_key else None
+        data.setdefault(month, {"month": month, "countries": {}, "hrw": None})
+        data[month]["countries"][country] = price
+        if hrw is not None:
+            data[month]["hrw"] = hrw
+
+    months = sorted(data)
+    if len(months) < 18:
+        raise DatasetError(f"只有 {len(months)} 个月的数据，至少需要 18 个月才能估计滞后回归")
+
+    countries = sorted({name for item in data.values() for name in item["countries"]})
+    if len(countries) < 1:
+        raise DatasetError("没有识别到任何国家：请加一列「国家」或在文件名里写国家名")
+
+    return {
+        "months": months,
+        "countries": countries,
+        "rows": [data[month] for month in months],
+    }
+
+
+def import_price(user_id: int, source: Path) -> dict:
+    parsed = parse_price(source)
+    target = dataset_path(user_id, "出口单价")
+    if source.resolve() != target.resolve():
+        shutil.copyfile(source, target)
+
+    with db.connect() as con:
+        con.execute(
+            "DELETE FROM datasets WHERE user_id = ? AND kind = 'price'", (user_id,)
+        )
+        con.execute(
+            "INSERT INTO datasets (user_id, name, kind, filename, rows, created_at)"
+            " VALUES (?, ?, 'price', ?, ?, ?)",
+            (
+                user_id,
+                "price",
+                target.name,
+                len(parsed["months"]),
+                datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            ),
+        )
+    return {
+        "rows": len(parsed["months"]),
+        "months": parsed["months"],
+        "countries": parsed["countries"],
+    }
+
+
+def has_price(user_id: int) -> bool:
+    with db.connect() as con:
+        row = con.execute(
+            "SELECT 1 FROM datasets WHERE user_id = ? AND kind = 'price' LIMIT 1", (user_id,)
+        ).fetchone()
+    return row is not None
+
+
+def load_price(user_id: int) -> dict | None:
+    path = dataset_path(user_id, "出口单价")
+    if not path.exists():
+        return None
+    return parse_price(path)
+
+
+def remove_price(user_id: int) -> None:
+    with db.connect() as con:
+        con.execute("DELETE FROM datasets WHERE user_id = ? AND kind = 'price'", (user_id,))
+    path = dataset_path(user_id, "出口单价")
+    if path.exists():
+        path.unlink()

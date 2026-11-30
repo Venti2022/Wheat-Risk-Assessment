@@ -66,22 +66,25 @@ def main() -> None:
         pass
     user = auth.login("demo", "demo1234")
 
-    # 给演示账户导入三份示例数据，并采用美国那一栏的推荐模型
+    # 给演示账户导入示例数据，并采用美国那一栏的推荐模型
     samples = ROOT.parent / "示例数据"
     imported = []
     for name in ("加拿大", "美国", "澳大利亚"):
         path = samples / f"{name}.csv"
         if path.exists():
-            imported.append(store.import_dataset(user["id"], path)["code"])
+            imported.append(store.import_production(user["id"], path)["country"])
+    price_sample = samples / "出口单价.csv"
+    if price_sample.exists():
+        store.import_price(user["id"], price_sample)
     window = MainWindow(user, load_summary())
     if imported:
         page = window.pages["production"]
-        page.code = "USA" if "USA" in imported else imported[0]
-        page.country_box.setCurrentIndex(page.country_box.findData(page.code))
-        result = page.cache.get(page.code) or {}
+        page.country = "美国" if "美国" in imported else imported[0]
+        page._refresh()
+        result = page.cache.get(page.country) or {}
         best = result.get("best")
         if best:
-            store.set_choice(user["id"], page.code, best)
+            store.set_choice(user["id"], page.country, best)
         page._refresh()
     window.show()
     settle()

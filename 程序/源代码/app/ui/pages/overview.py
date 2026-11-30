@@ -1,4 +1,4 @@
-"""数据总览：本账户数据状态 + 价格走势。"""
+"""数据总览：本账户导入了什么、选了什么、价格走势。"""
 
 from __future__ import annotations
 
@@ -8,49 +8,48 @@ from ...core import models, store
 from ..widgets import KpiCard, LineChart, legend_item, make_table, set_rows
 from .base import Page, clear_layout, make_card
 
-COUNTRIES = [
-    ("USA", "美国", "#C8862B"),
-    ("CAN", "加拿大", "#2F7D5B"),
-    ("AUS", "澳大利亚", "#3F6E8C"),
-]
-
-
-def _short_model(name: str) -> str:
-    """“多源特征 · 岭回归”在窄表里只显示后半段。"""
-    if "·" in name:
-        return name.split("·")[-1].strip()
-    return name
+PALETTE = ["#C8862B", "#2F7D5B", "#3F6E8C", "#8B5A9E", "#B65B4E", "#6B7F3A"]
 
 
 class OverviewPage(Page):
-    def __init__(self, user: dict, summary: dict, parent: QWidget | None = None):
+    def __init__(self, user: dict, parent: QWidget | None = None):
         super().__init__(parent)
         self.user = user
         self.uid = user["id"]
-        self.summary = summary
+        self.price = None
         self._build()
 
     def reload(self) -> None:
-        """重新读账户数据并整页重建（切换页面时调用）。"""
         clear_layout(self.vbox)
+        self.price = None
         self._build()
 
     def _build(self) -> None:
-        price = self.summary.get("price", {})
-        datasets = store.list_datasets(self.uid)
+        datasets = store.list_production(self.uid)
         total_rows = sum(item["rows"] for item in datasets.values())
-        chosen = sum(1 for code in datasets if store.get_choice(self.uid, code))
+        chosen = sum(1 for name in datasets if store.get_choice(self.uid, name))
+        price_parsed = store.load_price(self.uid)
+        if price_parsed is not None:
+            try:
+                self.price = models.evaluate_price(price_parsed)
+            except ValueError:
+                self.price = None
 
         kpi_row = QHBoxLayout()
         kpi_row.setSpacing(14)
+        price_value = (
+            f"{len(self.price['months'])} 月 · {len(self.price['countries'])} 国"
+            if self.price
+            else "未导入"
+        )
         kpis = [
-            ("已导入国家", f"{len(datasets)}/3", "加拿大 · 美国 · 澳大利亚"),
-            ("已导入记录", str(total_rows), "保存在本账户 datasets 目录"),
-            ("已选定模型", f"{chosen}/{len(datasets)}" if datasets else "0/0", "到产量页点「采用」"),
+            ("已导入国家", str(len(datasets)), "程序不预设，导入几个算几个"),
+            ("产量记录", str(total_rows), "保存在本账户 datasets 目录"),
+            ("价格数据", price_value, "月度出口单价与国家—月样本"),
             (
-                "价格预测",
-                f"{len(price.get('forecast', []))} 期",
-                "2026-10 → 2027-09 逐月递推",
+                "已选定模型",
+                str(chosen) if datasets else "0",
+                "每个国家在产量页各自「采用」",
             ),
         ]
         for label, value, sub in kpis:
@@ -60,7 +59,7 @@ class OverviewPage(Page):
         middle = QHBoxLayout()
         middle.setSpacing(16)
         middle.addWidget(self._build_model_card(datasets), 5)
-        middle.addWidget(self._build_chart_card(price), 6)
+        middle.addWidget(self._build_chart_card(), 6)
         self.vbox.addLayout(middle)
 
         self.vbox.addWidget(self._build_notes_card())
@@ -73,7 +72,7 @@ class OverviewPage(Page):
         if not datasets:
             hint = QLabel(
                 "还没有导入任何国家。到「产量预测」点「导入数据…」，"
-                "或在程序目录的「示例数据」里取加拿大 / 美国 / 澳大利亚三份 CSV。"
+                "或在程序目录的「示例数据」里取 CSV（文件名就是国家名）。"
             )
             hint.setObjectName("Caption")
             hint.setWordWrap(True)
@@ -82,35 +81,26 @@ class OverviewPage(Page):
             return card
 
         table = make_table(
-            ["国家", "状态", "记录数", "采用模型"],
-            widths=[76, 62, 62, 0],
+            ["国家", "记录数", "导入日期", "采用模型"],
+            widths=[84, 56, 92, 0],
             stretch_col=3,
         )
         rows = []
-        for code in store.COUNTRY_ORDER:
-            meta = datasets.get(code)
-            if not meta:
-                rows.append([store.COUNTRY_NAMES[code], "未导入", "—", "—"])
-                continue
-            choice = store.get_choice(self.uid, code)
+        for name, meta in datasets.items():
+            choice = store.get_choice(self.uid, name)
             rows.append(
                 [
-                    store.COUNTRY_NAMES[code],
-                    "已导入",
+                    name,
                     str(meta["rows"]),
-                    _short_model(models.MODEL_LABELS.get(choice, "")) if choice else "未选定",
+                    meta["created_at"][:10],
+                    models.MODEL_LABELS.get(choice, "未选定"),
                 ]
             )
-        set_rows(
-            table,
-            rows,
-            column_colors={1: "#1E6B4F", 2: "#43524B", 3: "#43524B"},
-            bold_columns={0},
-        )
-        table.setFixedHeight(3 * 38 + 38)
+        set_rows(table, rows, column_colors={1: "#43524B"}, bold_columns={0})
+        table.setFixedHeight(max(len(rows), 1) * 38 + 38)
         card.body.addWidget(table)
 
-        hint = QLabel("记录数为导入的年度行数；采用模型可在「产量预测」页随时改选。")
+        hint = QLabel("表格按导入顺序列出；采用模型可在「产量预测」页随时改选。")
         hint.setObjectName("Caption")
         hint.setWordWrap(True)
         card.body.addWidget(hint)
@@ -118,13 +108,23 @@ class OverviewPage(Page):
         return card
 
     # ------------------------------------------------------------------ 价格走势
-    def _build_chart_card(self, price: dict) -> QWidget:
-        card = make_card("出口单价走势", "美元/吨 · 实际贸易数据截至 2026-09")
+    def _build_chart_card(self) -> QWidget:
+        card = make_card("出口单价走势", "美元/吨 · 实线历史，虚线预测")
+        if not self.price:
+            hint = QLabel(
+                "还没有导入价格数据。到「价格预测」导入一份带 月份 / 国家 / 出口单价 列的 CSV，"
+                "这里会显示各国历史价与 12 步预测。"
+            )
+            hint.setObjectName("Caption")
+            hint.setWordWrap(True)
+            card.body.addWidget(hint)
+            card.body.addStretch(1)
+            return card
 
         legend = QHBoxLayout()
         legend.setSpacing(14)
-        for _code, name, color in COUNTRIES:
-            legend.addWidget(legend_item(color, name))
+        for index, name in enumerate(self.price["countries"]):
+            legend.addWidget(legend_item(PALETTE[index % len(PALETTE)], name))
         legend.addWidget(legend_item("#9A8F78", "预测（虚线）", dashed=True))
         legend.addStretch(1)
         holder = QWidget()
@@ -133,61 +133,57 @@ class OverviewPage(Page):
 
         chart = LineChart()
         chart.setMinimumHeight(238)
-        chart.set_data(*self._chart_data(price))
+        chart.set_data(*self._chart_data())
         card.body.addWidget(chart, 1)
         return card
 
-    @staticmethod
-    def _chart_data(price: dict):
-        history = price.get("history", [])
-        forecast = price.get("forecast", [])
-        labels = [h["month"] for h in history] + [f["month"] for f in forecast]
-        total = len(labels)
-        split = max(len(history) - 1, 0)
-
+    def _chart_data(self):
+        price = self.price
+        history = price["history"]
+        forecast = price["forecast"]
+        labels = [item["month"] for item in history] + [item["month"] for item in forecast]
+        split = len(history) - 1
         series = []
-        for code, name, color in COUNTRIES:
+        for index, name in enumerate(price["countries"]):
+            color = PALETTE[index % len(PALETTE)]
             actual = [
-                (labels[i], history[i].get(code) if i < len(history) else None)
-                for i in range(total)
+                (labels[i], history[i]["countries"].get(name)) if i < len(history) else (labels[i], None)
+                for i in range(len(labels))
             ]
-            projected: list[tuple[str, float | None]] = [(labels[i], None) for i in range(total)]
-            if history:
-                projected[split] = (labels[split], history[-1].get(code))
-            for offset, row in enumerate(forecast, start=1):
-                if split + offset < total:
-                    projected[split + offset] = (labels[split + offset], row.get(code))
+            projected: list[tuple[str, float | None]] = [(label, None) for label in labels]
+            projected[split] = (labels[split], history[-1]["countries"].get(name))
+            for offset, item in enumerate(forecast, start=1):
+                projected[split + offset] = (labels[split + offset], item["prices"].get(name))
             series.append({"name": name, "color": color, "points": actual})
             series.append(
                 {"name": f"{name}预测", "color": color, "points": projected, "dashed": True}
             )
-
-        ticks = [(i, labels[i][:4]) for i in range(total) if labels[i].endswith("-01")]
-        if ticks and ticks[0][0] > 8:
+        ticks = [(i, label[:4]) for i, label in enumerate(labels) if label.endswith("-01")]
+        if ticks and ticks[0][0] > 6:
             ticks.insert(0, (0, labels[0][:4]))
         return series, ticks, split
 
     # ------------------------------------------------------------------ 数据口径
     def _build_notes_card(self) -> QWidget:
-        card = make_card("数据口径与来源", "产量数据由各账户自行导入；价格与误差结果随程序内置")
+        card = make_card("数据口径与来源", "产量与价格都由账户自己导入，程序不内置任何国家数据")
         row = QHBoxLayout()
         row.setSpacing(28)
 
         notes = [
             (
                 "产量数据",
-                "本账户导入的年度 CSV（年份 + 产量，可带五年均值与 18 项特征）。"
-                "程序不带内置国家数据，示例文件在「示例数据」目录。",
+                "年度 CSV：年份 + 产量，可带五年均值与特征列；文件名或「国家」列给国家名，"
+                "最后一个有产量的年份决定目标年。",
             ),
             (
                 "价格数据",
-                "三国月度出口单价（出口金额 ÷ 出口量）与世界银行 HRW 月度基准价，"
-                "样本 2016-03 至 2026-09，共 378 个国家—月观测。",
+                "月度 CSV：月份 + 国家 + 出口单价，可带基准价；程序按共用斜率、各国截距现场回归，"
+                "递推 12 步并给出区间。",
             ),
             (
-                "预测口径",
-                "产量用导入数据现场拟合与滚动回测；价格用 t−1 滞后项递推，"
-                "12 月起的年份按基准价不变情景外推。",
+                "存放位置",
+                "导入的文件复制到用户数据\\users\\u<id>\\datasets\\，数据库只记元信息；"
+                "换机器把整个「程序」目录拷走即可。",
             ),
         ]
         for title, text in notes:

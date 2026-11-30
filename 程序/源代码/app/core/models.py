@@ -173,6 +173,7 @@ def evaluate(points: list[dict]) -> dict:
     verify = next((p["verify"] for p in points if p["year"] == target), None)
 
     results = []
+    recent_year = max(p["year"] for p in labelled)
     for key, label in MODEL_SPECS:
         if key == "ridge" and len(feature_keys) < 2:
             continue
@@ -187,6 +188,16 @@ def evaluate(points: list[dict]) -> dict:
                 continue
             errors.append(abs(predicted - actual))
 
+        recent_actual = next(
+            (p["production"] for p in points if p["year"] == recent_year), None
+        )
+        recent_pred = _predict(key, points, recent_year, feature_keys)
+        recent_err = (
+            abs(recent_pred - recent_actual) / recent_actual * 100
+            if recent_pred and recent_actual
+            else None
+        )
+
         mae_wt = sum(errors) / len(errors) / 1e4 if errors else None
         err_pct = abs(pred - verify) / verify * 100 if pred and verify else None
         results.append(
@@ -196,6 +207,9 @@ def evaluate(points: list[dict]) -> dict:
                 "pred_mt": pred / 1e6 if pred and pred > 0 else None,
                 "mae_wt": mae_wt,
                 "err_pct": err_pct,
+                "recent_year": recent_year,
+                "recent_pred_mt": recent_pred / 1e6 if recent_pred and recent_pred > 0 else None,
+                "recent_err_pct": recent_err,
                 "n_backtest": len(errors),
                 "recommended": False,
             }
@@ -208,9 +222,191 @@ def evaluate(points: list[dict]) -> dict:
 
     return {
         "target_year": target,
+        "recent_year": recent_year,
         "results": results,
         "best": best,
         "n_labelled": len(labelled),
         "verify_t": verify,
         "features": len(feature_keys),
+    }
+
+
+# --------------------------------------------------------------------------- 价格模型
+def month_add(month: str, offset: int) -> str:
+    year, mon = (int(part) for part in month.split("-"))
+    total = year * 12 + (mon - 1) + offset
+    return f"{total // 12:04d}-{total % 12 + 1:02d}"
+
+
+def _fit_shared(rows: list[dict], countries: list[str]) -> dict:
+    """共用斜率、各国截距：P_it = α_i + β1·P_i,t-1 + β2·W_t-1。"""
+    index = {name: i for i, name in enumerate(countries)}
+    k = len(countries) + 2
+    xtx = [[0.0] * k for _ in range(k)]
+    xty = [0.0] * k
+    for row in rows:
+        country = row["country"]
+        vector = [0.0] * k
+        vector[index[country]] = 1.0
+        vector[-2] = row["prev_price"]
+        vector[-1] = row["prev_hrw"]
+        for i in range(k):
+            if vector[i] == 0:
+                continue
+            xty[i] += vector[i] * row["price"]
+            for j in range(k):
+                if vector[j] == 0:
+                    continue
+                xtx[i][j] += vector[i] * vector[j]
+    for i in range(k):
+        xtx[i][i] += 1e-8
+    beta = _solve(xtx, xty)
+    return {
+        "intercepts": {name: beta[index[name]] for name in countries},
+        "beta1": beta[-2],
+        "beta2": beta[-1],
+    }
+
+
+def _price_rows(months: list[dict], upto: int | None = None) -> list[dict]:
+    """把月份行摊平成「国家—月」样本，只保留有上期价格与上期基准价的月份。"""
+    rows = []
+    limit = len(months) if upto is None else upto
+    for i in range(1, limit):
+        prev = months[i - 1]
+        current = months[i]
+        if not prev.get("hrw") or not current.get("hrw"):
+            continue
+        for country, price in current["countries"].items():
+            prev_price = prev["countries"].get(country)
+            if prev_price is None:
+                continue
+            rows.append(
+                {
+                    "month": current["month"],
+                    "country": country,
+                    "price": price,
+                    "prev_price": prev_price,
+                    "prev_hrw": prev["hrw"],
+                }
+            )
+    return rows
+
+
+def evaluate_price(
+    parsed: dict,
+    horizon: int = 12,
+    backtest_months: int = 33,
+    scenario_hrw: float | None = None,
+) -> dict:
+    months = parsed["rows"]
+    countries = parsed["countries"]
+    fitted_rows = _price_rows(months)
+    if len(fitted_rows) < 12:
+        raise ValueError("可用于回归的样本太少：至少需要 12 个国家—月观测")
+
+    fit = _fit_shared(fitted_rows, countries)
+
+    # 逐月滚动回测：只用当月之前的数据拟合，预测当月
+    errors: dict[str, list[float]] = {name: [] for name in countries}
+    start = max(1, len(months) - backtest_months)
+    for t in range(start, len(months)):
+        train = _price_rows(months, upto=t)
+        if len(train) < 12:
+            continue
+        model = _fit_shared(train, countries)
+        prev = months[t - 1]
+        for country, price in months[t]["countries"].items():
+            prev_price = prev["countries"].get(country)
+            if prev_price is None or not prev.get("hrw"):
+                continue
+            pred = (
+                model["intercepts"][country]
+                + model["beta1"] * prev_price
+                + model["beta2"] * prev["hrw"]
+            )
+            errors[country].append(price - pred)
+
+    backtest = {}
+    for country, errs in errors.items():
+        n = len(errs)
+        mae = sum(abs(e) for e in errs) / n if n else None
+        bias = sum(errs) / n if n else None
+        sd = (
+            (sum((e - bias) ** 2 for e in errs) / (n - 1)) ** 0.5 if n > 1 else None
+        )
+        backtest[country] = {
+            "mae": mae,
+            "rmse": (sum(e * e for e in errs) / n) ** 0.5 if n else None,
+            "bias": bias,
+            "sd": sd,
+            "half": 1.96 * sd if sd else None,
+            "n": n,
+        }
+
+    last = months[-1]
+    last_hrw = next(
+        (months[i]["hrw"] for i in range(len(months) - 1, -1, -1) if months[i]["hrw"]),
+        None,
+    )
+    baseline = scenario_hrw if scenario_hrw and scenario_hrw > 0 else last_hrw
+    forecast = []
+    predicted = dict(last["countries"])
+    for step in range(1, horizon + 1):
+        month = month_add(last["month"], step)
+        prices = {}
+        for country in countries:
+            prev_price = predicted.get(country, last["countries"].get(country))
+            if prev_price is None:
+                continue
+            value = (
+                fit["intercepts"][country]
+                + fit["beta1"] * prev_price
+                + fit["beta2"] * (baseline or 0)
+            )
+            prices[country] = value
+            predicted[country] = value
+        forecast.append(
+            {
+                "month": month,
+                "step": step,
+                "kind": "当月预测" if step == 1 else "基准价不变情景",
+                "hrw": baseline,
+                "prices": prices,
+            }
+        )
+
+    intervals = []
+    for step in (1, 2, 3):
+        if step > len(forecast):
+            break
+        for country in countries:
+            stat = backtest.get(country, {})
+            half = stat.get("half")
+            point = forecast[step - 1]["prices"].get(country)
+            if half is None or point is None:
+                continue
+            scaled = half * (step ** 0.5)
+            intervals.append(
+                {
+                    "month": forecast[step - 1]["month"],
+                    "step": step,
+                    "country": country,
+                    "point": point,
+                    "low": point - scaled,
+                    "high": point + scaled,
+                }
+            )
+
+    return {
+        "months": [item["month"] for item in months],
+        "countries": countries,
+        "fit": fit,
+        "samples": len(fitted_rows),
+        "backtest": backtest,
+        "forecast": forecast,
+        "intervals": intervals,
+        "last_hrw": last_hrw,
+        "scenario_hrw": baseline,
+        "history": months,
     }

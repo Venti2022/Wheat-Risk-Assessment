@@ -41,7 +41,9 @@ def main() -> None:
             for row in subset:
                 year = int(row["目标市场年"])
                 production = row["实际训练标签_吨"].strip()
-                verify = str(ACTUAL_2025[code]) if year == 2025 and not production else ""
+                # 2025/26 已由 USDA 公布，作为历史标签；让程序把目标年推到 2026/27
+                if year == 2025 and not production:
+                    production = str(ACTUAL_2025[code])
                 writer.writerow(
                     [
                         code,
@@ -49,7 +51,7 @@ def main() -> None:
                         year,
                         production,
                         row["五年均值_吨"],
-                        verify,
+                        "",
                         *[row[h] for h in features],
                     ]
                 )

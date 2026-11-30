@@ -104,6 +104,7 @@ class KpiCard(Card):
 
         caption = QLabel(label)
         caption.setObjectName("KpiLabel")
+        self.caption_label = caption
         self.value_label = QLabel(value)
         self.value_label.setObjectName("KpiValue")
         self.value_label.setMinimumWidth(10)
@@ -117,6 +118,9 @@ class KpiCard(Card):
 
     def set_value(self, value: str) -> None:
         self.value_label.setText(value)
+
+    def set_label(self, text: str) -> None:
+        self.caption_label.setText(text)
 
     def set_sub(self, text: str) -> None:
         self.sub_label.setText(text)

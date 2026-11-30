@@ -189,10 +189,10 @@ class MainWindow(FramelessWindow):
     def _build_pages(self) -> QWidget:
         self.stack = QStackedWidget()
         self.pages = {
-            "overview": OverviewPage(self.user, self.summary),
+            "overview": OverviewPage(self.user),
             "production": ProductionPage(self.user, self.summary),
-            "price": PricePage(self.summary),
-            "errors": ErrorsPage(self.summary),
+            "price": PricePage(self.user, self.summary),
+            "errors": ErrorsPage(self.user, self.summary),
             "report": ReportPage(self.user, self.summary),
             "settings": SettingsPage(self.user),
         }
