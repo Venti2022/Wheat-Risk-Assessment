@@ -45,10 +45,10 @@ class MainWindow(FramelessWindow):
 
     NAV_ITEMS = [
         ("overview", "数据总览", "grid", "三国模型与预测结果一览"),
-        ("production", "产量预测", "bars", "2025/26 市场年 · 三国候选模型对比"),
+        ("production", "产量预测", "bars", "2025/26 市场年 · 候选模型对比与基准复算"),
         ("price", "价格预测", "line", "月度出口单价 · 12 步递推与预测区间"),
         ("errors", "误差分析", "target", "回测误差 · 课程方法对照"),
-        ("report", "报告导出", "doc", "阶段汇报与数据导出"),
+        ("report", "数据导出", "doc", "把当前结果导出为 CSV"),
         ("settings", "账户设置", "gear", "账户信息与本地数据存储"),
     ]
 
@@ -193,7 +193,7 @@ class MainWindow(FramelessWindow):
             "production": ProductionPage(self.summary),
             "price": PricePage(self.summary),
             "errors": ErrorsPage(self.summary),
-            "report": ReportPage(self.summary),
+            "report": ReportPage(self.user, self.summary),
             "settings": SettingsPage(self.user),
         }
         for key, _text, _icon, _sub in self.NAV_ITEMS:

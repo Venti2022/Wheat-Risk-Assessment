@@ -1,97 +1,144 @@
-"""报告导出页：三次阶段汇报与数据导出（接口预留）。"""
+"""数据导出页：把当前账户下的预测结果导出为 CSV。"""
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+import csv
+from datetime import datetime
+from pathlib import Path
 
-from ..widgets import Pill
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
+
+from ... import config
 from .base import Page, make_card
 
-STAGES = [
-    (
-        "开题报告",
-        "背景与意义 · 研究目标 · 研究现状 · 研究内容 · 技术路线 · 进度与分工",
-        "参考往年范例的 6 段式结构，重点讲清“为什么预测三国小麦”与数据口径。",
-    ),
-    (
-        "中期报告",
-        "数据处理 · 模型拟合 · 误差指标 · 软件界面 · 实践难点与解决方案",
-        "展示候选模型对比、选型依据与当前软件截图，说明还剩哪些工作。",
-    ),
-    (
-        "结题报告",
-        "课题综述 · 软件功能 · 创新点 · 小组分工 · 误差结论与展望",
-        "用回测与核验数字收口，给出可复现的结论与局限。",
-    ),
-]
+COUNTRIES = {"CAN": "加拿大", "USA": "美国", "AUS": "澳大利亚"}
 
 
 class ReportPage(Page):
-    def __init__(self, summary: dict, parent: QWidget | None = None):
+    def __init__(self, user: dict, summary: dict, parent: QWidget | None = None):
         super().__init__(parent)
+        self.user = user
         self.summary = summary
         self._build()
 
+    # ------------------------------------------------------------------ 构建
     def _build(self) -> None:
-        stage_row = QHBoxLayout()
-        stage_row.setSpacing(16)
-        for title, outline, note in STAGES:
-            stage_row.addWidget(self._stage_card(title, outline, note), 1)
-        self.vbox.addLayout(stage_row)
-
-        export_card = make_card("数据导出", "把当前账户下的预测结果导出为表格或图片")
+        export_card = make_card(
+            "导出当前结果", "生成 CSV 文件，写到本账户的个人目录，不与其他账户混用"
+        )
         row = QHBoxLayout()
         row.setSpacing(10)
-        for text in ("导出预测结果 CSV", "导出图表 PNG", "导出误差报告"):
+        entries = (
+            ("导出价格预测", self._export_price),
+            ("导出产量选型", self._export_production),
+            ("导出回测误差", self._export_backtest),
+        )
+        for text, handler in entries:
             button = QPushButton(text)
             button.setObjectName("Ghost")
-            button.setEnabled(False)
-            button.setToolTip("下一步接入：按当前账户与预测记录生成文件")
+            button.setCursor(Qt.PointingHandCursor)
+            button.clicked.connect(handler)
             row.addWidget(button)
         row.addStretch(1)
         export_card.body.addLayout(row)
-        hint = QLabel("导出文件默认保存在本账户目录，不会混入其他账户的数据。")
-        hint.setObjectName("Caption")
-        hint.setWordWrap(True)
-        export_card.body.addWidget(hint)
+
+        self.status = QLabel("尚未导出。")
+        self.status.setObjectName("Caption")
+        self.status.setWordWrap(True)
+        export_card.body.addWidget(self.status)
         self.vbox.addWidget(export_card)
 
-        note_card = make_card("汇报素材清单")
-        text = QLabel(
-            "已有：三国建模面板（120 条）、39 套候选模型对比、2025/26 核验值、价格 12 步预测与 95% 区间。\n"
-            "待补：MATLAB/Python 计算脚本归档、LabVIEW（或本程序）界面截图、误差分析六项的完成度更新。"
+        content_card = make_card("导出内容")
+        lines = (
+            ("价格预测", "目标月、步数、结果类型、美国 / 加拿大 / 澳大利亚预测单价（美元/吨），12 期。"),
+            ("产量选型", "国家、候选模型、历史 MAE（万吨）、2025 误差率、结论（采用 / 备选）。"),
+            ("回测误差", "预测步数、国家、MAE、RMSE、平均误差、误差标准差、名义 95% 区间半宽。"),
         )
-        text.setObjectName("Caption")
-        text.setWordWrap(True)
-        note_card.body.addWidget(text)
+        for title, detail in lines:
+            row = QHBoxLayout()
+            row.setSpacing(12)
+            name = QLabel(title)
+            name.setObjectName("H3")
+            name.setFixedWidth(84)
+            text = QLabel(detail)
+            text.setObjectName("Caption")
+            text.setWordWrap(True)
+            row.addWidget(name, 0, Qt.AlignTop)
+            row.addWidget(text, 1)
+            content_card.body.addLayout(row)
+        self.vbox.addWidget(content_card)
+
+        note_card = make_card("说明")
+        note = QLabel(
+            "三份 CSV 都取自当前程序内置的建模结果；文件按时间戳命名，重复导出不会覆盖旧文件。"
+            "阶段汇报 PPT 由小组另行制作，程序不再生成 PPT。"
+        )
+        note.setObjectName("Caption")
+        note.setWordWrap(True)
+        note_card.body.addWidget(note)
         self.vbox.addWidget(note_card)
         self.vbox.addStretch(1)
 
-    @staticmethod
-    def _stage_card(title: str, outline: str, note: str) -> QWidget:
-        card = make_card()
-        head = QHBoxLayout()
-        name = QLabel(title)
-        name.setObjectName("H2")
-        head.addWidget(name)
-        head.addStretch(1)
-        head.addWidget(Pill("未开始", "grey"))
-        card.body.addLayout(head)
+    # ------------------------------------------------------------------ 导出
+    def _export_price(self) -> None:
+        header = ["目标月", "步数", "结果类型", "美国", "加拿大", "澳大利亚"]
+        rows = [
+            [
+                item.get("month", ""),
+                item.get("step", ""),
+                item.get("kind", ""),
+                f"{item.get('USA', 0):.1f}",
+                f"{item.get('CAN', 0):.1f}",
+                f"{item.get('AUS', 0):.1f}",
+            ]
+            for item in self.summary.get("price", {}).get("forecast", [])
+        ]
+        self._write("价格预测", header, rows)
 
-        body = QLabel(outline)
-        body.setObjectName("Caption")
-        body.setWordWrap(True)
-        card.body.addWidget(body)
+    def _export_production(self) -> None:
+        header = ["国家", "候选模型", "历史 MAE（万吨）", "2025 误差率", "结论"]
+        rows = []
+        for code, items in self.summary.get("production", {}).get("candidates", {}).items():
+            for item in items:
+                rows.append(
+                    [
+                        COUNTRIES.get(code, code),
+                        item.get("model", ""),
+                        f"{item.get('mae_wt', 0):.2f}",
+                        f"{item.get('err_pct', 0):.2f}%",
+                        "采用" if item.get("adopted") else "备选",
+                    ]
+                )
+        self._write("产量选型", header, rows)
 
-        detail = QLabel(note)
-        detail.setObjectName("Caption")
-        detail.setWordWrap(True)
-        card.body.addWidget(detail)
+    def _export_backtest(self) -> None:
+        header = ["步数", "国家", "MAE", "RMSE", "平均误差", "误差标准差", "区间半宽"]
+        rows = [
+            [
+                row.get("step", ""),
+                COUNTRIES.get(row.get("country", ""), row.get("country", "")),
+                f"{row.get('mae', 0):.2f}",
+                f"{row.get('rmse', 0):.2f}",
+                f"{row.get('bias', 0):.2f}",
+                f"{row.get('sd', 0):.2f}",
+                f"{row.get('half', 0):.2f}",
+            ]
+            for row in self.summary.get("price", {}).get("backtest", [])
+        ]
+        self._write("回测误差", header, rows)
 
-        card.body.addStretch(1)
-        button = QPushButton("生成 PPT")
-        button.setObjectName("Ghost")
-        button.setEnabled(False)
-        button.setToolTip("下一步接入：按模板填充本账户的预测结果")
-        card.body.addWidget(button)
-        return card
+    def _write(self, name: str, header: list[str], rows: list[list]) -> None:
+        target_dir: Path = config.user_dir(self.user["id"]) / "导出"
+        target_dir.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        path = target_dir / f"{name}_{stamp}.csv"
+        with path.open("w", encoding="utf-8-sig", newline="") as handle:
+            writer = csv.writer(handle)
+            writer.writerow(header)
+            writer.writerows(rows)
+        try:
+            shown = path.relative_to(config.data_root())
+        except ValueError:
+            shown = path
+        self.status.setText(f"已导出 {len(rows)} 行到 {shown}")

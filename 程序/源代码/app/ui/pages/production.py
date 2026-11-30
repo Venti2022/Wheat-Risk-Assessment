@@ -1,4 +1,4 @@
-"""产量预测页：三国候选模型对比与 2025/26 预测结果。"""
+"""产量预测页：三国候选模型对比 + 程序内基准复算。"""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ...core import baselines
 from ..widgets import KpiCard, Pill, make_table, set_rows
 from .base import Page, make_card
 
@@ -28,6 +29,7 @@ class ProductionPage(Page):
         self.summary = summary
         self.production = summary.get("production", {})
         self.country = "CAN"
+        self.computed = False
         self._build()
         self._refresh()
 
@@ -37,11 +39,11 @@ class ProductionPage(Page):
 
         kpi_row = QHBoxLayout()
         kpi_row.setSpacing(14)
-        self.kpi_pred = KpiCard("2025/26 预测产量", "—", "")
-        self.kpi_pred.set_value("—")
+        self.kpi_pred = KpiCard("采用模型 · 2025/26 预测", "—", "")
         self.kpi_mae = KpiCard("历史 MAE", "—", "万吨 · 逐年回测平均绝对误差")
         self.kpi_err = KpiCard("2025 误差率", "—", "|预测 − 核验| ÷ 核验")
-        for card in (self.kpi_pred, self.kpi_mae, self.kpi_err):
+        self.kpi_calc = KpiCard("基准复算", "—", "同一份面板 · 点「开始复算」")
+        for card in (self.kpi_pred, self.kpi_mae, self.kpi_err, self.kpi_calc):
             kpi_row.addWidget(card, 1)
         self.vbox.addLayout(kpi_row)
 
@@ -81,25 +83,31 @@ class ProductionPage(Page):
         self.mode_box.addItem("采用模型", "adopted")
         self.mode_box.currentIndexChanged.connect(lambda _i: self._refresh())
 
+        base_label = QLabel("基准")
+        base_label.setObjectName("FieldLabel")
+        self.model_box = QComboBox()
+        for key, name in baselines.MODELS.items():
+            self.model_box.addItem(name, key)
+        self.model_box.currentIndexChanged.connect(self._on_model_changed)
+
+        self.calc_btn = QPushButton("开始复算")
+        self.calc_btn.setObjectName("Primary")
+        self.calc_btn.clicked.connect(self._compute)
+
         row.addWidget(label)
         row.addWidget(self.country_box)
-        row.addSpacing(12)
+        row.addSpacing(10)
         row.addWidget(mode_label)
         row.addWidget(self.mode_box)
+        row.addSpacing(10)
+        row.addWidget(base_label)
+        row.addWidget(self.model_box)
+        row.addSpacing(8)
+        row.addWidget(self.calc_btn)
         row.addStretch(1)
-        row.addWidget(Pill("计算模块待接入", "amber"))
-        row.addSpacing(6)
-
-        import_btn = QPushButton("导入数据…")
-        import_btn.setObjectName("Ghost")
-        import_btn.setEnabled(False)
-        import_btn.setToolTip("下一步接入：读取 Excel/CSV，校验列名与年份范围")
-        forecast_btn = QPushButton("开始预测")
-        forecast_btn.setObjectName("Primary")
-        forecast_btn.setEnabled(False)
-        forecast_btn.setToolTip("下一步接入：按所选模型计算 2025/26 产量")
-        row.addWidget(import_btn)
-        row.addWidget(forecast_btn)
+        row.addWidget(
+            Pill("采用模型结果来自离线建模", "grey")
+        )
 
         holder = QWidget()
         holder.setLayout(row)
@@ -110,6 +118,12 @@ class ProductionPage(Page):
     def _on_country_changed(self, _index: int) -> None:
         self.country = self.country_box.currentData()
         self._refresh()
+        if self.computed:
+            self._compute()
+
+    def _on_model_changed(self, _index: int) -> None:
+        if self.computed:
+            self._compute()
 
     def _refresh(self) -> None:
         adopted = self.production.get("adopted", {}).get(self.country, {})
@@ -121,7 +135,7 @@ class ProductionPage(Page):
             self.kpi_pred.set_sub("暂无预测值")
         else:
             self.kpi_pred.set_value(f"{pred:.2f} Mt")
-            sub = f"2025/26 核验值 {actual:.2f} Mt" if actual else "USDA 核验值待补"
+            sub = f"USDA 核验 {actual:.2f} Mt" if actual else "USDA 核验值待补"
             self.kpi_pred.set_sub(sub)
 
         self.kpi_mae.set_value(f"{adopted.get('mae_wt', 0):.2f}")
@@ -158,3 +172,30 @@ class ProductionPage(Page):
 
         notes = self.production.get("notes", {})
         self.note_label.setText(notes.get(self.country, ""))
+
+    # ------------------------------------------------------------------ 复算
+    def _compute(self) -> None:
+        result = baselines.forecast(self.country, self.model_box.currentData())
+        name = dict(COUNTRIES)[self.country]
+        actual = self.production.get("actual_mt", {}).get(self.country)
+        pred = result.get("pred_mt")
+        self.computed = True
+
+        if pred is None:
+            self.kpi_calc.set_value("—")
+            self.kpi_calc.set_sub("该基准模型无法给出预测值")
+            return
+
+        self.kpi_calc.set_value(f"{pred:.2f} Mt")
+        parts = [result["label"]]
+        if actual:
+            diff = pred - actual
+            parts.append(f"与核验差 {diff:+.2f} Mt（{abs(diff) / actual * 100:.2f}%）")
+        self.kpi_calc.set_sub(" · ".join(parts))
+
+        detail = [f"{name}：{result['label']}预测 2025 年 {pred:.2f} Mt"]
+        if result.get("mae_wt") is not None:
+            detail.append(
+                f"2016–2024 滚动回测 MAE {result['mae_wt']:.0f} 万吨（{result['n_backtest']} 次）"
+            )
+        self.kpi_calc.setToolTip("；".join(detail))

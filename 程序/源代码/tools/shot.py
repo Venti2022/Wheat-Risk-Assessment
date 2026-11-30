@@ -74,6 +74,12 @@ def main() -> None:
     for index, key in enumerate(pages, start=3):
         window._select(key)
         settle()
+        if key == "production":
+            window.pages["production"].calc_btn.click()
+            settle()
+        elif key == "report":
+            window.pages["report"]._export_price()
+            settle()
         window.grab().save(str(out / f"{index:02d}_{key}.png"))
         print("saved", key)
 
