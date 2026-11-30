@@ -107,7 +107,7 @@ class ManualProductionDialog(QDialog):
         buttons.addWidget(save)
         layout.addLayout(buttons)
 
-        self.setStyleSheet(f"QDialog {{ background: {COLORS['bg']}; }}")
+        self.setStyleSheet(f"QDialog {{ background: {COLORS['BG']}; }}")
 
     def country_name(self) -> str:
         return self.name_edit.text().strip()
@@ -190,7 +190,7 @@ class ManualPriceDialog(QDialog):
         layout.addLayout(buttons)
 
         self.setStyleSheet(
-            f"QDialog {{ background: {COLORS['bg']}; }}"
+            f"QDialog {{ background: {COLORS['BG']}; }}"
             "QPlainTextEdit { font-family: Consolas, 'Microsoft YaHei UI'; }"
         )
 
