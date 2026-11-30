@@ -198,7 +198,16 @@ class MainWindow(FramelessWindow):
         }
         for key, _text, _icon, _sub in self.NAV_ITEMS:
             self.stack.addWidget(self.pages[key])
+        self.pages["settings"].data_cleared.connect(self._on_data_cleared)
         return self.stack
+
+    def _on_data_cleared(self) -> None:
+        for key, page in self.pages.items():
+            if key == "settings":
+                continue
+            reload = getattr(page, "reload", None)
+            if callable(reload):
+                reload()
 
     def _select(self, key: str) -> None:
         page = self.pages[key]

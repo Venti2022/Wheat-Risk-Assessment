@@ -4,18 +4,20 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QUrl
+from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
+    QMessageBox,
     QPushButton,
     QVBoxLayout,
     QWidget,
 )
 
 from ... import config
+from ...core import store
 from ..widgets import Pill
 from .base import Page, make_card
 
@@ -35,6 +37,8 @@ def _field_value(text: str) -> QLabel:
 
 
 class SettingsPage(Page):
+    data_cleared = Signal()
+
     def __init__(self, user: dict, parent: QWidget | None = None):
         super().__init__(parent)
         self.user = user
@@ -93,14 +97,19 @@ class SettingsPage(Page):
 
         danger = make_card("数据管理", "危险操作")
         row = QHBoxLayout()
-        clear = QPushButton("清空我的预测记录")
-        clear.setObjectName("Ghost")
-        clear.setEnabled(False)
-        clear.setToolTip("下一步接入：只删除当前账户的 forecast 记录")
-        row.addWidget(clear)
+        self.clear_btn = QPushButton("清空我的预测数据")
+        self.clear_btn.setObjectName("Ghost")
+        self.clear_btn.setToolTip("删除本账户导入的产量/价格数据、模型选择、导出文件与预测记录")
+        self.clear_btn.clicked.connect(self._clear_data)
+        row.addWidget(self.clear_btn)
         row.addStretch(1)
         row.addWidget(Pill("仅影响当前账户", "grey"))
         danger.body.addLayout(row)
+
+        self.clear_status = QLabel("只清空本账户，其他账户与程序本身不受影响。")
+        self.clear_status.setObjectName("Caption")
+        self.clear_status.setWordWrap(True)
+        danger.body.addWidget(self.clear_status)
         self.vbox.addWidget(danger)
 
         about = make_card("关于")
@@ -114,6 +123,37 @@ class SettingsPage(Page):
         about.body.addWidget(text)
         self.vbox.addWidget(about)
         self.vbox.addStretch(1)
+
+    def _clear_data(self) -> None:
+        uid = self.user.get("id", 0)
+        datasets = store.list_production(uid)
+        has_price = store.has_price(uid)
+        if not datasets and not has_price:
+            self.clear_status.setText("本账户目前没有可清空的数据。")
+            return
+
+        names = "、".join(datasets) or "无"
+        price_text = "有" if has_price else "无"
+        answer = QMessageBox.question(
+            self,
+            "清空本账户数据",
+            "将删除本账户的：\n"
+            f"· 产量数据：{names}\n"
+            f"· 价格数据：{price_text}\n"
+            "· 模型选择、导出文件、预测记录\n\n"
+            "账户本身会保留，确定继续吗？",
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No,
+        )
+        if answer != QMessageBox.Yes:
+            return
+
+        info = store.clear_user_data(uid)
+        self.clear_status.setText(
+            f"已清空 {info['datasets']} 份导入数据、{info['exports']} 个导出文件；"
+            "可以重新导入数据再算。"
+        )
+        self.data_cleared.emit()
 
     def _open_data_dir(self) -> None:
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(config.data_root())))

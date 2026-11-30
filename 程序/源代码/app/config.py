@@ -18,7 +18,7 @@ from pathlib import Path
 APP_NAME = "WheatForecast"
 APP_TITLE = "三国小麦产量与价格预测系统"
 APP_SUBTITLE = "误差理论与数据处理 · 课程设计"
-APP_VERSION = "0.1.0"
+APP_VERSION = "0.4.0"
 ORG = "BJUT"
 COURSE = "误差理论与数据处理"
 

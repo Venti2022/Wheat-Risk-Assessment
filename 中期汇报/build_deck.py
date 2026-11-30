@@ -189,7 +189,7 @@ def slide_toc(prs, page):
     items = [
         ("01", "课题与数据", "研究背景 · 目标与内容 · 数据口径 · 方法"),
         ("02", "建模结果", "产量 39 套选型与核验 · 价格共用回归与 12 步预测"),
-        ("03", "程序设计", "本地账户 · 六页界面 · 基准复算 · 数据导出"),
+        ("03", "程序设计", "账户导入 · 逐模型采用 · 走势图 · PDF 报告"),
         ("04", "问题与计划", "误差分析进展 · 难点与解决 · 下一步安排"),
     ]
     for index, (num, title, desc) in enumerate(items):
@@ -235,7 +235,7 @@ def slide_goal(prs, page):
         ("产量线（年度）", "用 18 项滞后特征与生产数据，对三国各比较 39 套模型，\n给出 2025/26 产量预测并与 USDA 核验值对账。"),
         ("价格线（月度）", "三国共用最小二乘回归，12 步递推出口单价，\n给出名义 95% 区间与“误差超过 10%”的预警月份。"),
         ("误差分析", "粗大误差、系统误差、随机误差、误差合成、\n不确定度、回归显著性——按课程六项逐条落地。"),
-        ("程序设计", "本地账户登录的桌面程序：结果展示、基准复算、\n误差核对、数据导出，离线可运行。"),
+        ("程序设计", "本地账户登录的桌面程序：数据由账户自己导入，\n候选模型逐项采用，结果可导出、报告可打印。"),
     ]
     for index, (title, body) in enumerate(cards):
         col = index % 2
@@ -443,26 +443,60 @@ def slide_app_overview(prs, page):
     textbox(slide, 8.55, 1.95, 4.2, 0.4, "已实现", 13.5, True, GREEN)
     textbox(slide, 8.55, 2.4, 4.15, 3.9,
             "· 注册 / 登录 / 记住账号\n   （PBKDF2 24 万次迭代）\n\n"
-            "· 数据总览：三国模型与价格走势\n\n"
-            "· 产量页：39 套候选 + 基准复算\n\n"
-            "· 价格页：12 期预测 + 95% 区间\n\n"
+            "· 数据总览：本账户导入了什么\n\n"
+            "· 产量页：导入 → 推荐 → 自己采用\n\n"
+            "· 价格页：导入 → 12 步递推 + 区间\n\n"
             "· 误差页：回测明细 + 课程六项对照\n\n"
-            "· 数据导出：三份 CSV 落到个人目录",
+            "· 数据导出：三份 CSV + 一份 PDF",
             10.5, False, INK, spacing=1.32)
 
 
 def slide_app_pages(prs, page):
     slide = prs.slides.add_slide(prs.slide_layouts[6])
-    header(slide, "程序：产量页会现场复算", "采用模型的结果旁，给出一条可复现的“朴素基准”作对照", page)
+    header(slide, "程序：产量数据自己导入，模型自己选", "不预设国家与年份，导入几个算几个；推荐只是建议，采用由使用者决定", page)
     slide.shapes.add_picture(str(SHOTS / "04_production.png"), Inches(0.65), Inches(1.9), width=Inches(7.3))
-    card(slide, 8.85, 1.9, 3.85, 4.45)
-    textbox(slide, 9.05, 2.05, 3.5, 0.4, "基准复算怎么用", 12.5, True, GREEN)
-    textbox(slide, 9.05, 2.5, 3.5, 3.7,
-            "· 选国家、选基准模型，点“开始复算”\n\n"
-            "· 程序用面板数据现场拟合\n  15 年趋势 / 五年均值 / 对数趋势\n\n"
-            "· 加拿大复算 34.76 Mt，与采用\n  模型一致，验证了选型可复现\n\n"
-            "· 美国、澳大利亚的朴素趋势\n  误差 5%–14%，反衬多源模型的必要",
+    card(slide, 8.85, 1.9, 3.85, 4.1)
+    textbox(slide, 9.05, 2.05, 3.5, 0.4, "这一页怎么用", 12.5, True, GREEN)
+    textbox(slide, 9.05, 2.5, 3.5, 3.3,
+            "· 导入 CSV，或手动录入、\n  Excel 直接粘贴\n\n"
+            "· 7 个模型现场拟合，\n  回测 MAE 最小标「推荐」\n\n"
+            "· 每行「采用」由使用者点，\n  随时可以改选\n\n"
+            "· 目标年 = 最后一年 + 1\n  （示例数据为 2026）",
             10.5, False, INK, spacing=1.3)
+    textbox(slide, 8.85, 6.2, 3.9, 0.6,
+            "下方走势图：实际产量实线 + 采用模型的预测虚线。", 9.5, False, MUTED)
+
+
+def slide_app_price(prs, page):
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    header(slide, "程序：价格也由账户导入，一国一列", "长表「月份 / 国家 / 出口单价 / 基准价」，导入几个国家就画几条线", page)
+    slide.shapes.add_picture(str(SHOTS / "05_price.png"), Inches(0.65), Inches(1.9), width=Inches(7.3))
+    card(slide, 8.85, 1.9, 3.85, 4.1)
+    textbox(slide, 9.05, 2.05, 3.5, 0.4, "共用回归怎么算", 12.5, True, GREEN)
+    textbox(slide, 9.05, 2.5, 3.5, 3.3,
+            "· 共用斜率、各国截距，\n  现场解正规方程\n\n"
+            "· 递推 12 个月，附名义\n  95% 区间\n\n"
+            "· 情景基准价可改，\n  换成 317 或 347 重算\n\n"
+            "· 回测只用当月之前的数据",
+            10.5, False, INK, spacing=1.3)
+    textbox(slide, 8.85, 6.2, 3.9, 0.6,
+            "价格高的国家在 2022 年冲得最猛，回归把这段共同波动吸收进 β₂。", 9.5, False, MUTED)
+
+
+def slide_app_report(prs, page):
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    header(slide, "程序：结果能导出，也能打印报告", "三份 CSV + 一份 PDF，对应课程要求的“输出保存、打印、报告自动生成”", page)
+    slide.shapes.add_picture(str(SHOTS / "07_report.png"), Inches(0.65), Inches(1.9), width=Inches(7.3))
+    card(slide, 8.85, 1.9, 3.85, 4.1)
+    textbox(slide, 9.05, 2.05, 3.5, 0.4, "报告里有什么", 12.5, True, GREEN)
+    textbox(slide, 9.05, 2.5, 3.5, 3.3,
+            "· 数据概览与各国采用模型\n\n"
+            "· 候选模型对比：MAE、最近年\n  误差、目标年预测\n\n"
+            "· 价格参数、回测与 12 步预测\n\n"
+            "· 结论与口径说明，可直接打印",
+            10.5, False, INK, spacing=1.32)
+    textbox(slide, 8.85, 6.2, 3.9, 0.6,
+            "PDF 由程序排版，不依赖 Office；导出的 CSV 落到本账户目录。", 9.5, False, MUTED)
 
 
 def slide_app_data(prs, page):
@@ -536,14 +570,14 @@ def slide_difficulties(prs, page):
 
 def slide_plan(prs, page):
     slide = prs.slides.add_slide(prs.slide_layouts[6])
-    header(slide, "下一步：把“展示”变成“计算与检验”", "12 月补误差检验，1 月收口结题", page)
+    header(slide, "下一步：把误差分析做实，收口结题", "程序骨架已跑通，12 月补检验，1 月交材料", page)
 
     rows = [
         ["时间", "工作内容", "产出"],
-        ["12 月上旬", "产量特征模型进程序：双源/四源岭回归复现采用模型", "程序内可复现 0.30% / 0.67%"],
+        ["12 月上旬", "程序改成“账户导入 + 逐模型采用”，补手动录入与 PDF 报告", "已完成（v0.4）"],
         ["12 月中旬", "误差六项做实：格罗布斯、F/t 检验、A/B 类不确定度", "误差分析章节定稿"],
-        ["12 月下旬", "价格情景参数化（基准价可调）、导出图表", "情景对比与图表"],
-        ["1 月上旬", "课设说明书、结题答辩 PPT、演示视频", "说明书 + 结题材料"],
+        ["12 月下旬", "价格情景对比图、说明书初稿、开题材料归档", "说明书初稿 + 图表"],
+        ["1 月上旬", "结题答辩 PPT、演示视频、最终打包", "结题材料"],
     ]
     table(slide, 0.65, 1.95, 7.7, rows, [1.5, 4.4, 3.0], font_size=10.5, row_height=0.62)
 
@@ -559,7 +593,7 @@ def slide_plan(prs, page):
             "里程碑：12 月底前完成误差六项与价格情景参数化；1 月上旬交说明书与结题材料。",
             11, False, GREEN_LIGHT)
     textbox(slide, 0.65, 6.5, 12.0, 0.4,
-            "当前进度：数据、模型、程序界面已完成；计算复算与误差检验进行中。",
+            "当前进度：数据、模型、程序（导入 / 采用 / 报告）已完成；误差六项检验进行中。",
             10.5, False, MUTED)
 
 
@@ -597,10 +631,12 @@ def main() -> None:
     slide_price_forecast(prs, 10, data)
     slide_app_overview(prs, 11)
     slide_app_pages(prs, 12)
-    slide_app_data(prs, 13)
-    slide_errors(prs, 14)
-    slide_difficulties(prs, 15)
-    slide_plan(prs, 16)
+    slide_app_price(prs, 13)
+    slide_app_report(prs, 14)
+    slide_app_data(prs, 15)
+    slide_errors(prs, 16)
+    slide_difficulties(prs, 17)
+    slide_plan(prs, 18)
     slide_thanks(prs)
 
     notes = {

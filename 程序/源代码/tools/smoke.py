@@ -217,6 +217,18 @@ def main() -> None:
     db_bytes = Path(config.data_root(), "app.db").read_bytes()
     check(b"secret1" not in db_bytes and b"secret2" not in db_bytes, "数据库不存明文口令")
 
+    # 9) 清空本账户数据
+    store.import_production(alice["id"], SAMPLES / "美国.csv")
+    info = store.clear_user_data(alice["id"])
+    check(info["datasets"] >= 1, "清空接口返回删掉的数据份数")
+    check(store.list_production(alice["id"]) == {}, "清空后没有产量数据")
+    check(not store.has_price(alice["id"]), "清空后没有价格数据")
+    check(not store.dataset_path(alice["id"], "美国").exists(), "清空后数据文件被删除")
+    check(store.get_choice(alice["id"], "美国") is None, "清空后模型选择被删除")
+
+    settings = controller.main.pages["settings"]
+    check(settings.clear_btn.isEnabled(), "设置页的清空按钮可用")
+
     print(f"\nALL PASSED ({PASSED} checks)")
     shutil.rmtree(DATA_DIR, ignore_errors=True)
 

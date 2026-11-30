@@ -18,7 +18,7 @@ os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
 os.environ["WHEATAPP_SHOT"] = "1"
 
 ROOT = Path(__file__).resolve().parent.parent
-DEMO_DATA = Path("D:/wheat_demo_data")
+DEMO_DATA = ROOT.parent / "用户数据" / "截图演示"
 shutil.rmtree(DEMO_DATA, ignore_errors=True)
 DEMO_DATA.mkdir(parents=True, exist_ok=True)
 os.environ["WHEATAPP_DATA"] = str(DEMO_DATA)

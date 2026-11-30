@@ -404,3 +404,32 @@ def remove_price(user_id: int) -> None:
     path = dataset_path(user_id, "出口单价")
     if path.exists():
         path.unlink()
+
+
+# --------------------------------------------------------------------------- 清空
+def clear_user_data(user_id: int) -> dict:
+    """删除本账户导入的数据、模型选择、导出文件与旧预测记录；账户本身保留。"""
+    with db.connect() as con:
+        datasets = con.execute(
+            "SELECT name, kind FROM datasets WHERE user_id = ?", (user_id,)
+        ).fetchall()
+        con.execute("DELETE FROM datasets WHERE user_id = ?", (user_id,))
+        con.execute("DELETE FROM model_choices WHERE user_id = ?", (user_id,))
+        con.execute("DELETE FROM forecasts WHERE user_id = ?", (user_id,))
+        con.execute("DELETE FROM activity WHERE user_id = ?", (user_id,))
+
+    for row in datasets:
+        name = "出口单价" if row["kind"] == "price" else row["name"]
+        path = dataset_path(user_id, name)
+        if path.exists():
+            path.unlink()
+
+    folder = config.user_dir(user_id) / "导出"
+    removed_exports = 0
+    if folder.exists():
+        for path in folder.glob("*"):
+            if path.is_file():
+                path.unlink()
+                removed_exports += 1
+
+    return {"datasets": len(datasets), "exports": removed_exports}
