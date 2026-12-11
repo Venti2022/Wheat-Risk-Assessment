@@ -47,7 +47,7 @@ class MainWindow(FramelessWindow):
         ("overview", "数据总览", "grid", "本账户数据与价格预测"),
         ("production", "产量预测", "bars", "导入本账户数据 · 候选模型对比与采用"),
         ("price", "价格预测", "line", "月度出口单价 · 12 步递推与预测区间"),
-        ("errors", "误差分析", "target", "回测误差 · 课程方法对照"),
+        ("errors", "误差分析", "target", "六项检验 · 不确定度 · 供给风险"),
         ("report", "数据导出", "doc", "把当前结果导出为 CSV"),
         ("settings", "账户设置", "gear", "账户信息与本地数据存储"),
     ]

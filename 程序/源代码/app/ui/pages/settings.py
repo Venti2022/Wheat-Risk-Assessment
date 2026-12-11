@@ -7,9 +7,13 @@ from pathlib import Path
 from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
+    QDialog,
+    QDialogButtonBox,
+    QFormLayout,
     QGridLayout,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QMessageBox,
     QPushButton,
     QVBoxLayout,
@@ -17,9 +21,50 @@ from PySide6.QtWidgets import (
 )
 
 from ... import config
-from ...core import store
+from ...core import auth, store
 from ..widgets import Pill
 from .base import Page, make_card
+
+
+class _PasswordDialog(QDialog):
+    """校验原密码后修改密码；新密码至少与注册时同样长。"""
+
+    def __init__(self, user: dict, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.user = user
+        self.setWindowTitle("修改密码")
+        self.setMinimumWidth(340)
+
+        form = QFormLayout(self)
+        self.old_edit = QLineEdit()
+        self.old_edit.setEchoMode(QLineEdit.Password)
+        self.new_edit = QLineEdit()
+        self.new_edit.setEchoMode(QLineEdit.Password)
+        self.confirm_edit = QLineEdit()
+        self.confirm_edit.setEchoMode(QLineEdit.Password)
+        form.addRow("原密码", self.old_edit)
+        form.addRow("新密码", self.new_edit)
+        form.addRow("确认新密码", self.confirm_edit)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.button(QDialogButtonBox.Ok).setText("保存")
+        buttons.button(QDialogButtonBox.Cancel).setText("取消")
+        buttons.accepted.connect(self._save)
+        buttons.rejected.connect(self.reject)
+        form.addRow(buttons)
+
+    def _save(self) -> None:
+        new_password = self.new_edit.text()
+        if new_password != self.confirm_edit.text():
+            QMessageBox.warning(self, "修改密码", "两次输入的新密码不一致。")
+            return
+        try:
+            auth.change_password(self.user["id"], self.old_edit.text(), new_password)
+        except auth.AuthError as error:
+            QMessageBox.warning(self, "修改密码", str(error))
+            return
+        QMessageBox.information(self, "修改密码", "密码已更新，下次登录请用新密码。")
+        self.accept()
 
 
 def _field_name(text: str) -> QLabel:
@@ -67,8 +112,7 @@ class SettingsPage(Page):
         actions = QHBoxLayout()
         change_pwd = QPushButton("修改密码")
         change_pwd.setObjectName("Ghost")
-        change_pwd.setEnabled(False)
-        change_pwd.setToolTip("下一步接入：校验原密码后写入新盐值")
+        change_pwd.clicked.connect(self._change_password)
         actions.addWidget(change_pwd)
         actions.addStretch(1)
         account.body.addLayout(actions)
@@ -123,6 +167,10 @@ class SettingsPage(Page):
         about.body.addWidget(text)
         self.vbox.addWidget(about)
         self.vbox.addStretch(1)
+
+    def _change_password(self) -> None:
+        dialog = _PasswordDialog(self.user, self)
+        dialog.exec()
 
     def _clear_data(self) -> None:
         uid = self.user.get("id", 0)

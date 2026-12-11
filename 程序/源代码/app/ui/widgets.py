@@ -170,6 +170,54 @@ def card_head(title: str, desc: str = "", right: QWidget | None = None) -> QWidg
     return holder
 
 
+def formula_panel(detail: dict, parent: QWidget | None = None) -> QWidget:
+    """模型公式卡：符号公式 + 代入本账户系数的结果 + 参数与选用提示。"""
+    frame = QFrame(parent)
+    frame.setObjectName("FormulaPanel")
+    box = QVBoxLayout(frame)
+    box.setContentsMargins(14, 10, 14, 10)
+    box.setSpacing(5)
+
+    head = QHBoxLayout()
+    head.setSpacing(8)
+    title = QLabel("计算公式")
+    title.setObjectName("FormulaTitle")
+    head.addWidget(title)
+    name = QLabel(detail.get("label", ""))
+    name.setObjectName("Caption")
+    head.addWidget(name)
+    head.addStretch(1)
+    box.addLayout(head)
+
+    symbolic = QLabel(detail.get("symbolic", ""))
+    symbolic.setObjectName("Formula")
+    symbolic.setTextFormat(Qt.RichText)
+    symbolic.setWordWrap(True)
+    box.addWidget(symbolic)
+
+    fitted = QLabel(detail.get("fitted", ""))
+    fitted.setObjectName("FormulaFit")
+    fitted.setTextFormat(Qt.RichText)
+    fitted.setWordWrap(True)
+    box.addWidget(fitted)
+
+    params = detail.get("params") or []
+    if params:
+        text = "　·　".join(f"{key} = {value}" for key, value in params)
+        label = QLabel(text)
+        label.setObjectName("Caption")
+        label.setWordWrap(True)
+        box.addWidget(label)
+
+    note = detail.get("note")
+    if note:
+        label = QLabel(f"适用性：{note}")
+        label.setObjectName("Caption")
+        label.setWordWrap(True)
+        box.addWidget(label)
+    return frame
+
+
 def legend_item(color: str, text: str, dashed: bool = False) -> QWidget:
     holder = QWidget()
     row = QHBoxLayout(holder)
@@ -249,6 +297,16 @@ def stretch_columns(table: QTableWidget, columns: list[int]) -> None:
     header.setStretchLastSection(False)
     for column in columns:
         header.setSectionResizeMode(column, QHeaderView.Stretch)
+
+
+def fit_table(table: QTableWidget) -> None:
+    """按行数收紧表格高度，避免固定高度里冒出滚动条、把后几行藏起来。"""
+    table.setWordWrap(False)
+    table.resizeRowsToContents()
+    header = max(table.horizontalHeader().height(), 34)
+    body = sum(max(table.rowHeight(row), 34) for row in range(table.rowCount()))
+    table.setFixedHeight(header + body + 8)
+    table.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
 
 
 # --------------------------------------------------------------------------- 折线图

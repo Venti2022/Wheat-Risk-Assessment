@@ -1,4 +1,4 @@
-# Build script: PyInstaller onedir (folder build, no temp extraction to C:)
+﻿# Build script: PyInstaller onedir (folder build, no temp extraction to C:)
 # Output: <DistPath>\三国小麦预测系统\ (exe + _internal)
 param(
     [string]$Python = "python",

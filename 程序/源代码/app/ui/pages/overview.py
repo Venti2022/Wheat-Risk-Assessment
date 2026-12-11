@@ -2,10 +2,19 @@
 
 from __future__ import annotations
 
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
-from ...core import models, store
-from ..widgets import KpiCard, LineChart, legend_item, make_table, set_rows
+from ...core import diagnostics, models, store
+from ..widgets import (
+    KpiCard,
+    LineChart,
+    fit_table,
+    legend_item,
+    make_table,
+    set_rows,
+)
 from .base import Page, clear_layout, make_card
 
 PALETTE = ["#C8862B", "#2F7D5B", "#3F6E8C", "#8B5A9E", "#B65B4E", "#6B7F3A"]
@@ -62,6 +71,7 @@ class OverviewPage(Page):
         middle.addWidget(self._build_chart_card(), 6)
         self.vbox.addLayout(middle)
 
+        self.vbox.addWidget(self._build_risk_card(datasets))
         self.vbox.addWidget(self._build_notes_card())
         self.vbox.addStretch(1)
 
@@ -97,7 +107,7 @@ class OverviewPage(Page):
                 ]
             )
         set_rows(table, rows, column_colors={1: "#43524B"}, bold_columns={0})
-        table.setFixedHeight(max(len(rows), 1) * 38 + 38)
+        fit_table(table)
         card.body.addWidget(table)
 
         hint = QLabel("表格按导入顺序列出；采用模型可在「产量预测」页随时改选。")
@@ -162,6 +172,77 @@ class OverviewPage(Page):
         if ticks and ticks[0][0] > 6:
             ticks.insert(0, (0, labels[0][:4]))
         return series, ticks, split
+
+    # ------------------------------------------------------------------ 风险
+    def _build_risk_card(self, datasets: dict[str, dict]) -> QWidget:
+        card = make_card(
+            "供给风险评估",
+            "缺口概率来自产量回测误差，价格方向来自 12 个月递推；计算过程见「误差分析」页",
+        )
+        if not datasets:
+            hint = QLabel("导入产量数据后，这里按「缺口概率 × 价格方向」给出高 / 中 / 低风险。")
+            hint.setObjectName("Caption")
+            hint.setWordWrap(True)
+            card.body.addWidget(hint)
+            return card
+
+        items = []
+        for name in datasets:
+            points = store.load_production(self.uid, name)
+            if not points:
+                continue
+            result = models.evaluate(points)
+            chosen = store.get_choice(self.uid, name) or result.get("best")
+            diag = diagnostics.production_diagnostics(points, result, chosen)
+            items.append(
+                {
+                    "country": name,
+                    "points": points,
+                    "result": result,
+                    "chosen": chosen,
+                    "diagnostics": diag,
+                }
+            )
+        risk = diagnostics.risk_assessment(items, self.price)
+        if not risk["rows"]:
+            hint = QLabel("选定模型后，这里给出供给风险分级。")
+            hint.setObjectName("Caption")
+            hint.setWordWrap(True)
+            card.body.addWidget(hint)
+            return card
+
+        table = make_table(
+            ["国家", "预测（Mt）", "五年均值", "缺口概率", "12 月价格", "风险"],
+            widths=[84, 96, 92, 86, 96, 64],
+        )
+        rows = [
+            [
+                row["country"],
+                f"{row['pred_mt']:.2f}",
+                f"{row['mean5_mt']:.2f}" if row.get("mean5_mt") else "—",
+                f"{row['gap_prob'] * 100:.1f}%" if row.get("gap_prob") is not None else "—",
+                f"{row['price_change']:+.1f}%" if row.get("price_change") is not None else "—",
+                row["level"],
+            ]
+            for row in risk["rows"]
+        ]
+        set_rows(table, rows, bold_columns={0})
+        colors = {"高": "#C0392B", "中": "#96661A", "低": "#1E6B4F", "待补": "#7D8C85"}
+        for index, row in enumerate(risk["rows"]):
+            item = table.item(index, 5)
+            if item is not None:
+                item.setForeground(QColor(colors.get(row["level"], "#1F2D28")))
+        fit_table(table)
+        card.body.addWidget(table)
+
+        note = QLabel(
+            "风险矩阵：供给紧 + 价格高 → 高；供给松 + 价格低 → 低；其余 → 中。"
+            "价格变化在 ±2% 内记「平」，阈值是课程阶段的定性设定。"
+        )
+        note.setObjectName("Caption")
+        note.setWordWrap(True)
+        card.body.addWidget(note)
+        return card
 
     # ------------------------------------------------------------------ 数据口径
     def _build_notes_card(self) -> QWidget:

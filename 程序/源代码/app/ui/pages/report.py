@@ -51,7 +51,7 @@ class ReportPage(Page):
         self.vbox.addWidget(export_card)
 
         report_card = make_card(
-            "测试分析报告", "把本账户的数据、模型对比与预测结果排成一份可直接打印的 PDF"
+            "分析报告", "把本账户的数据、模型对比与预测结果排成一份可直接打印的 PDF"
         )
         report_row = QHBoxLayout()
         report_row.setSpacing(10)
@@ -69,7 +69,8 @@ class ReportPage(Page):
         report_card.body.addLayout(report_row)
 
         self.report_status = QLabel(
-            "报告包含：数据概览、各国候选模型对比与采用结果、价格回归参数与 12 步预测、结论。"
+            "报告包含：数据概览、各国候选模型对比与采用公式、误差分析（残差诊断、"
+            "不确定度、回归显著性）、价格回归与 12 步预测、供给风险与结论。"
             "生成后会自动打开，也可以直接打印。"
         )
         self.report_status.setObjectName("Caption")
@@ -82,7 +83,7 @@ class ReportPage(Page):
             ("价格预测", "目标月、步数、结果类型，以及导入文件中每个国家的预测单价（美元/吨）。"),
             ("产量选型", "本账户导入的每个国家：候选模型、回测 MAE、最近一年误差、目标年预测、结论。"),
             ("回测误差", "价格逐月回测的 MAE、RMSE、平均误差、标准差与名义 95% 区间半宽。"),
-            ("分析报告", "PDF：数据概览、各国模型对比与采用结果、价格参数与 12 步预测、结论，可直接打印。"),
+            ("分析报告", "PDF：数据概览、模型对比与采用公式、误差分析、价格预测、供给风险与结论，可直接打印。"),
         )
         for title, detail in lines:
             row = QHBoxLayout()
@@ -208,6 +209,7 @@ class ReportPage(Page):
                     "result": result,
                     "chosen": chosen,
                     "chosen_label": label,
+                    "points": points,
                 }
             )
 

@@ -111,6 +111,26 @@ QLabel#FieldLabel {
     color: $INK_SOFT;
     font-weight: 600;
 }
+QFrame#FormulaPanel {
+    background: #F7FAF4;
+    border: 1px solid #DCE7D6;
+    border-radius: 10px;
+}
+QLabel#FormulaTitle {
+    font-size: 11px;
+    color: #6E8C7D;
+    font-weight: 600;
+}
+QLabel#Formula {
+    font-family: "Cambria Math", "Times New Roman", "Microsoft YaHei UI";
+    font-size: 15px;
+    color: #14432F;
+}
+QLabel#FormulaFit {
+    font-family: "Cambria Math", "Times New Roman", "Microsoft YaHei UI";
+    font-size: 13px;
+    color: #1F2D28;
+}
 QLabel#Error {
     color: $DANGER;
     font-size: 12px;

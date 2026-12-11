@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 
 from ...core import models, store
 from ..dialogs import ManualProductionDialog
-from ..widgets import KpiCard, LineChart, Pill, hline, legend_item
+from ..widgets import KpiCard, LineChart, Pill, formula_panel, hline, legend_item
 from .base import Page, make_card
 
 PALETTE = ["#2F7D5B", "#C8862B", "#3F6E8C", "#8B5A9E", "#B65B4E", "#6B7F3A"]
@@ -33,6 +33,8 @@ class ProductionPage(Page):
         self.country: str | None = None
         self.datasets = store.list_production(self.uid)
         self.cache: dict[str, dict] = {}
+        self.expanded: set[str] = set()
+        self.row_widgets: dict[str, QWidget] = {}
         self._build()
         self._refresh()
 
@@ -316,6 +318,7 @@ class ProductionPage(Page):
 
     def _render_table(self, result: dict, chosen: str | None) -> None:
         self._clear_rows()
+        self.row_widgets = {}
         target = result.get("target_year") or "目标年"
         header = QWidget()
         head_row = QHBoxLayout(header)
@@ -325,10 +328,11 @@ class ProductionPage(Page):
         title.setObjectName("FieldLabel")
         head_row.addWidget(title, 1)
         for text, width, align in (
-            ("回测 MAE（万吨）", 112, Qt.AlignRight),
-            (f"{result.get('recent_year', '')} 回测误差", 104, Qt.AlignRight),
-            (f"{target} 预测（Mt）", 108, Qt.AlignRight),
-            ("建议", 56, Qt.AlignCenter),
+            ("回测 MAE（万吨）", 100, Qt.AlignRight),
+            (f"{result.get('recent_year', '')} 回测误差", 96, Qt.AlignRight),
+            (f"{target} 预测（Mt）", 100, Qt.AlignRight),
+            ("建议", 44, Qt.AlignCenter),
+            ("公式", 44, Qt.AlignCenter),
         ):
             label = QLabel(text)
             label.setObjectName("FieldLabel")
@@ -337,7 +341,7 @@ class ProductionPage(Page):
             head_row.addWidget(label)
         op_label = QLabel("操作")
         op_label.setObjectName("FieldLabel")
-        op_label.setFixedWidth(76)
+        op_label.setFixedWidth(68)
         op_label.setAlignment(Qt.AlignCenter)
         head_row.addWidget(op_label)
         self.rows_box.addWidget(header)
@@ -349,7 +353,12 @@ class ProductionPage(Page):
 
     def _model_row(self, item: dict, chosen: str | None) -> QWidget:
         holder = QWidget()
-        row = QHBoxLayout(holder)
+        outer = QVBoxLayout(holder)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+
+        top = QWidget()
+        row = QHBoxLayout(top)
         row.setContentsMargins(0, 6, 0, 6)
         row.setSpacing(10)
 
@@ -361,7 +370,7 @@ class ProductionPage(Page):
 
         mae = QLabel(f"{item['mae_wt']:.2f}" if item["mae_wt"] is not None else "—")
         mae.setStyleSheet("color: #43524B;")
-        mae.setFixedWidth(112)
+        mae.setFixedWidth(100)
         mae.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         row.addWidget(mae)
 
@@ -369,21 +378,34 @@ class ProductionPage(Page):
             f"{item['recent_err_pct']:.2f}%" if item.get("recent_err_pct") is not None else "—"
         )
         recent.setStyleSheet("color: #43524B;")
-        recent.setFixedWidth(104)
+        recent.setFixedWidth(96)
         recent.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         row.addWidget(recent)
 
         pred = QLabel(f"{item['pred_mt']:.2f}" if item["pred_mt"] is not None else "—")
         pred.setStyleSheet("color: #1E6B4F; font-weight: 600;")
-        pred.setFixedWidth(108)
+        pred.setFixedWidth(100)
         pred.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         row.addWidget(pred)
 
         advice = QLabel("推荐" if item["recommended"] else "")
         advice.setStyleSheet("color: #1E6B4F; font-weight: 600;")
-        advice.setFixedWidth(56)
+        advice.setFixedWidth(44)
         advice.setAlignment(Qt.AlignCenter)
         row.addWidget(advice)
+
+        detail = self._formula_detail(item["key"])
+        expanded = item["key"] in self.expanded
+        toggle = QPushButton("收起" if expanded else "公式")
+        toggle.setObjectName("Link")
+        toggle.setFixedWidth(44)
+        toggle.setCursor(Qt.PointingHandCursor)
+        toggle.clicked.connect(
+            lambda _checked=False, key=item["key"], button=toggle, panel=detail: self._toggle_formula(
+                key, button, panel
+            )
+        )
+        row.addWidget(toggle)
 
         button = QPushButton("已采用" if item["key"] == chosen else "采用")
         button.setObjectName("Primary" if item["recommended"] and item["key"] != chosen else "Ghost")
@@ -393,7 +415,33 @@ class ProductionPage(Page):
         if item["key"] != chosen:
             button.clicked.connect(lambda _checked=False, k=item["key"]: self._adopt(k))
         row.addWidget(button, 0, Qt.AlignRight)
+
+        detail.setVisible(expanded)
+        outer.addWidget(top)
+        outer.addWidget(detail)
+        self.row_widgets[item["key"]] = holder
         return holder
+
+    def _formula_detail(self, key: str) -> QWidget:
+        target = self._result().get("target_year")
+        points = store.load_production(self.uid, self.country) if self.country else []
+        detail = models.model_detail(key, points, target) if target else None
+        if not detail:
+            hint = QLabel("当前数据不足以给出这个模型的公式（样本或特征不够）。")
+            hint.setObjectName("Caption")
+            hint.setWordWrap(True)
+            return hint
+        return formula_panel(detail)
+
+    def _toggle_formula(self, key: str, button: QPushButton, panel: QWidget) -> None:
+        if key in self.expanded:
+            self.expanded.discard(key)
+            panel.setVisible(False)
+            button.setText("公式")
+        else:
+            self.expanded.add(key)
+            panel.setVisible(True)
+            button.setText("收起")
 
     def _render_chart(self, result: dict, chosen: str | None) -> None:
         points = store.load_production(self.uid, self.country) if self.country else []

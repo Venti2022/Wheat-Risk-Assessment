@@ -28,7 +28,7 @@ sys.path.insert(0, str(ROOT))
 from PySide6.QtGui import QFont  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from app.core import auth, db, store  # noqa: E402
+from app.core import auth, db, models, store  # noqa: E402
 from app.ui.controller import load_summary  # noqa: E402
 from app.ui.login_window import LoginWindow  # noqa: E402
 from app.ui.main_window import MainWindow  # noqa: E402
@@ -76,15 +76,15 @@ def main() -> None:
     price_sample = samples / "出口单价.csv"
     if price_sample.exists():
         store.import_price(user["id"], price_sample)
+    # 每个国家都采用回测误差最小的模型，截图里就能看到「已采用」而不是「推荐」
+    for name in imported:
+        evaluation = models.evaluate(store.load_production(user["id"], name))
+        if evaluation.get("best"):
+            store.set_choice(user["id"], name, evaluation["best"])
     window = MainWindow(user, load_summary())
     if imported:
         page = window.pages["production"]
         page.country = "美国" if "美国" in imported else imported[0]
-        page._refresh()
-        result = page.cache.get(page.country) or {}
-        best = result.get("best")
-        if best:
-            store.set_choice(user["id"], page.country, best)
         page._refresh()
     window.show()
     settle()
@@ -98,6 +98,21 @@ def main() -> None:
             settle()
         window.grab().save(str(out / f"{index:02d}_{key}.png"))
         print("saved", key)
+
+    # 额外一张：展开一个模型的公式面板，截「模型行 + 公式卡」
+    if imported:
+        window._select("production")
+        settle()
+        page = window.pages["production"]
+        page.expanded.add("trend15")
+        page._refresh()
+        settle()
+        page.body.adjustSize()
+        row = page.row_widgets.get("trend15")
+        if row is not None:
+            row.layout().activate()
+            row.grab().save(str(out / "09_formula.png"))
+            print("saved formula")
 
     print("done:", out)
     shutil.rmtree(DEMO_DATA, ignore_errors=True)

@@ -17,9 +17,18 @@ from PySide6.QtWidgets import (
 )
 
 from ... import config
-from ...core import models, store
+from ...core import models, stats, store
 from ..dialogs import ManualPriceDialog
-from ..widgets import KpiCard, LineChart, Pill, legend_item, make_table, set_rows, stretch_columns
+from ..widgets import (
+    KpiCard,
+    LineChart,
+    Pill,
+    fit_table,
+    legend_item,
+    make_table,
+    set_rows,
+    stretch_columns,
+)
 from .base import Page, make_card
 
 PALETTE = ["#C8862B", "#2F7D5B", "#3F6E8C", "#8B5A9E", "#B65B4E", "#6B7F3A"]
@@ -59,6 +68,32 @@ class PricePage(Page):
             kpi_row.addWidget(card, 1)
         column.addLayout(kpi_row)
 
+        self.formula_card = make_card(
+            "模型公式与回归显著性",
+            "共用斜率、各国截距的最小二乘回归；系数显著性用 t 检验，整体用 F 检验",
+        )
+        self.formula_label = QLabel("")
+        self.formula_label.setObjectName("Formula")
+        self.formula_label.setTextFormat(Qt.RichText)
+        self.formula_label.setWordWrap(True)
+        self.formula_card.body.addWidget(self.formula_label)
+        self.fitted_label = QLabel("")
+        self.fitted_label.setObjectName("FormulaFit")
+        self.fitted_label.setTextFormat(Qt.RichText)
+        self.fitted_label.setWordWrap(True)
+        self.formula_card.body.addWidget(self.fitted_label)
+        self.reg_table = make_table(
+            ["参数", "估计", "标准误", "t", "p", "显著性"],
+            widths=[150, 0, 0, 0, 0, 0],
+        )
+        stretch_columns(self.reg_table, [1, 2, 3, 4, 5])
+        self.formula_card.body.addWidget(self.reg_table)
+        self.reg_note = QLabel("")
+        self.reg_note.setObjectName("Caption")
+        self.reg_note.setWordWrap(True)
+        self.formula_card.body.addWidget(self.reg_note)
+        column.addWidget(self.formula_card)
+
         self.chart_card = make_card("价格走势与预测", "实线为导入的历史，虚线为本次预测")
         self.legend_host = QWidget()
         self.legend_box = QHBoxLayout(self.legend_host)
@@ -69,6 +104,15 @@ class PricePage(Page):
         self.chart.setMinimumHeight(200)
         self.chart_card.body.addWidget(self.chart, 1)
         column.addWidget(self.chart_card)
+
+        self.backtest_card = make_card("回测误差", "逐月滚动，只用当月之前的数据")
+        self.backtest = make_table(
+            ["国家", "MAE", "RMSE", "区间半宽"],
+            widths=[96, 66, 66, 86],
+            stretch_col=3,
+        )
+        self.backtest_card.body.addWidget(self.backtest)
+        column.addWidget(self.backtest_card)
 
         top = QHBoxLayout()
         top.setSpacing(16)
@@ -83,16 +127,7 @@ class PricePage(Page):
 
         side = QVBoxLayout()
         side.setSpacing(16)
-        self.backtest_card = make_card("回测误差", "逐月滚动，只用当月之前的数据")
-        self.backtest = make_table(
-            ["国家", "MAE", "RMSE", "区间半宽"],
-            widths=[96, 66, 66, 86],
-            stretch_col=3,
-        )
-        self.backtest_card.body.addWidget(self.backtest)
-        side.addWidget(self.backtest_card)
-
-        self.interval_card = make_card("名义 95% 区间", "按回测误差，步数开方放大")
+        self.interval_card = make_card("名义 95% 区间（前 3 步）", "按回测误差，步数开方放大")
         self.interval = make_table(
             ["目标月", "国家", "点预测", "下限", "上限"],
             widths=[78, 76, 0, 0, 0],
@@ -301,6 +336,7 @@ class PricePage(Page):
         self._render_backtest(countries)
         self._render_interval()
         self._render_chart(countries)
+        self._render_formula(countries)
         self._render_note(countries)
 
     def _render_forecast(self, countries: list[str]) -> None:
@@ -374,7 +410,7 @@ class PricePage(Page):
                 ]
             )
         set_rows(self.backtest, rows, column_colors={3: "#43524B"}, bold_columns={0})
-        self.backtest.setFixedHeight(max(len(rows), 1) * 38 + 38)
+        fit_table(self.backtest)
 
     def _render_interval(self) -> None:
         rows = []
@@ -389,7 +425,7 @@ class PricePage(Page):
                 ]
             )
         set_rows(self.interval, rows, column_colors={2: "#43524B"}, bold_columns={0})
-        self.interval.setFixedHeight(max(len(rows), 1) * 38 + 38)
+        fit_table(self.interval)
         self.interval_card.setVisible(bool(rows))
 
     def _render_chart(self, countries: list[str]) -> None:
@@ -434,6 +470,46 @@ class PricePage(Page):
             ticks.insert(0, (0, labels[0][:4]))
         self.chart.set_data(series, ticks, split)
 
+    def _render_formula(self, countries: list[str]) -> None:
+        result = self.result
+        fit = result["fit"]
+        reg = fit.get("stats") or {}
+        self.formula_label.setText(
+            "P̂<sub>i,t</sub> = α<sub>i</sub> + β<sub>1</sub>·P<sub>i,t−1</sub> + "
+            "β<sub>2</sub>·W<sub>t−1</sub>"
+            "　<span style='color:#7D8C85;'>（P 为出口单价，W 为 HRW 基准价，t 为月份）</span>"
+        )
+        terms = "　".join(
+            f"{name}：{value:.2f}" for name, value in fit["intercepts"].items()
+        )
+        self.fitted_label.setText(
+            f"β<sub>1</sub> = {fit['beta1']:.4f}，β<sub>2</sub> = {fit['beta2']:.4f}，"
+            f"α<sub>i</sub> = {terms}"
+        )
+
+        rows = []
+        for param in reg.get("params", []):
+            rows.append(
+                [
+                    param["name"],
+                    f"{param['value']:.4f}",
+                    _fmt(param.get("se"), 4),
+                    _fmt(param.get("t"), 2),
+                    stats.p_text(param.get("p")),
+                    "显著" if (param.get("p") is not None and param["p"] < 0.05) else "不显著",
+                ]
+            )
+        set_rows(self.reg_table, rows, column_colors={5: "#1E6B4F"}, bold_columns={0})
+        fit_table(self.reg_table)
+
+        self.reg_note.setText(
+            f"n = {reg.get('n', '—')} 个国家—月观测，"
+            f"R² = {reg.get('r2', 0):.4f}，调整 R² = {reg.get('adj_r2', 0):.4f}，"
+            f"F = {reg.get('f', 0):.1f}（p {_p_text(reg.get('p_f'))}），"
+            f"残差标准差 s = {reg.get('s', 0):.2f} 美元/吨。"
+            "p < 0.05 说明该系数在 5% 水平显著；F 检验针对整个回归。"
+        )
+
     def _render_note(self, countries: list[str]) -> None:
         result = self.result
         note = (
@@ -442,7 +518,7 @@ class PricePage(Page):
             + "、".join(f"{name} {value:.2f}" for name, value in result["fit"]["intercepts"].items())
             + f"。回测 {result['backtest'].get(countries[0], {}).get('n', 0)} 个月，只用当月之前的数据。"
             "预测期把基准价固定在情景值（默认取数据最后一个月），属于情景推演；"
-            "步数越大误差越大，区间按 √步数 放大。"
+            "步数越大误差越大，区间按 √步数 放大（表中只列前 3 步，后续步数按同一规则继续放大）。"
         )
         self.note_label.setText(note)
 
@@ -453,7 +529,15 @@ def _divider() -> QWidget:
     return hline()
 
 
-def _fmt(value, signed: bool = False) -> str:
+def _fmt(value, digits: int = 2) -> str:
     if value is None:
         return "—"
-    return f"{value:+.2f}" if signed else f"{value:.2f}"
+    return f"{value:.{digits}f}"
+
+
+def _p_text(value) -> str:
+    if value is None:
+        return "—"
+    if value < 0.001:
+        return "＜0.001"
+    return f"= {value:.3f}"

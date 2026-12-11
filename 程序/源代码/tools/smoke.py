@@ -25,7 +25,7 @@ from PySide6.QtGui import QFont  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from app import config  # noqa: E402
-from app.core import auth, db, models, store  # noqa: E402
+from app.core import auth, db, diagnostics, models, stats, store  # noqa: E402
 from app.ui.controller import AppController  # noqa: E402
 from app.ui.theme import apply_theme  # noqa: E402
 
@@ -139,6 +139,46 @@ def main() -> None:
         "回测 MAE 在合理范围",
     )
 
+    # 4c) 统计内核与误差诊断
+    check(abs(stats.t_critical(0.05, 10) - 2.228) < 0.01, "t 临界值复现课程表值")
+    check(abs(stats.f_critical(0.05, 1, 10) - 4.965) < 0.02, "F 临界值复现")
+    check(stats.grubbs_critical(40) == 3.036, "Grubbs 临界值查表")
+    detail = models.model_detail(result["best"], points, result["target_year"])
+    check(detail is not None and "ŷ" in detail["symbolic"], "推荐模型给出符号公式")
+    check("Mt" in detail["fitted"], "公式代入本账户拟合系数")
+    diag = diagnostics.production_diagnostics(
+        points, result, store.get_choice(alice["id"], "美国") or result["best"]
+    )
+    check(diag is not None and diag["n"] > 5, "产量回测残差可诊断")
+    check(diag["t_bias"] is not None and diag["u_c"] > 0, "偏差 t 检验与不确定度可算")
+    regression = price_result["fit"].get("stats") or {}
+    check(regression.get("r2", 0) > 0.9, "价格回归 R² 可算")
+    check(len(regression.get("params", [])) == 5, "回归系数逐个给出标准误与 t")
+
+    risk = diagnostics.risk_assessment(
+        [
+            {
+                "country": name,
+                "points": store.load_production(alice["id"], name),
+                "result": models.evaluate(store.load_production(alice["id"], name)),
+                "chosen": store.get_choice(alice["id"], name),
+                "diagnostics": diag,
+            }
+            for name in ("美国",)
+        ],
+        price_result,
+    )
+    check(risk["rows"] and risk["rows"][0]["level"] in ("高", "中", "低"), "供给风险等级可算")
+
+    formula_widget = page._formula_detail("trend15")
+    check(formula_widget is not None, "产量页可展开模型公式卡片")
+    errors_page = controller.main.pages["errors"]
+    errors_page.reload()
+    pump()
+    check(len(errors_page.items) >= 3, "误差分析页读入三国数据")
+    check(bool(errors_page.risk["rows"]), "误差分析页给出供给风险表")
+    check(errors_page.price_diag is not None, "误差分析页读到价格回归")
+
     # 5) 导出产量选型与价格预测
     report = controller.main.pages["report"]
     report._export_production()
@@ -178,6 +218,7 @@ def main() -> None:
                 "result": result,
                 "chosen": chosen,
                 "chosen_label": None,
+                "points": points,
             }
         )
     html_text = core_report.build_html(alice, production, price_result)
@@ -216,6 +257,16 @@ def main() -> None:
     # 8) 数据库不存明文口令
     db_bytes = Path(config.data_root(), "app.db").read_bytes()
     check(b"secret1" not in db_bytes and b"secret2" not in db_bytes, "数据库不存明文口令")
+
+    # 8b) 修改密码
+    try:
+        auth.change_password(bob["id"], "wrong-pass", "secret3")
+        rejected = False
+    except auth.AuthError:
+        rejected = True
+    check(rejected, "原密码不对时拒绝改密")
+    auth.change_password(bob["id"], "secret2", "secret3")
+    check(auth.login("bob", "secret3")["username"] == "bob", "改密后新密码可以登录")
 
     # 9) 清空本账户数据
     store.import_production(alice["id"], SAMPLES / "美国.csv")
