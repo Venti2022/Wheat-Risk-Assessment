@@ -35,7 +35,8 @@ python run.py
 │  │  ├─ models.py        候选模型、公式生成、价格回归与显著性
 │  │  ├─ stats.py         纯 Python 统计内核（t/F 分布、Grubbs、OLS、矩阵求逆）
 │  │  ├─ diagnostics.py   六项误差分析、不确定度合成、供给风险评估
-│  │  └─ report.py        PDF 分析报告（含公式与误差章节）
+│  │  ├─ report_charts.py  报告插图（产量/价格/残差，QPainter 绘制）
+│  │  └─ report.py        PDF 分析报告（含图表、公式与误差章节）
 │  ├─ data/
 │  │  └─ model_summary.json   价格预测与回测结果（tools/build_data.py 生成）
 │  └─ ui/
@@ -86,7 +87,7 @@ python run.py
 
 ```powershell
 python run.py --selftest        # 数据库 + 内置价格数据
-python tools\smoke.py           # 62 项：账户、导入、建模、公式、误差诊断、改密、导出、隔离、移除
+python tools\smoke.py           # 64 项：账户、导入、建模、公式、误差诊断、改密、导出、图表、隔离、移除
 .\build_exe.ps1                 # 打包到 ..\发布
 ```
 

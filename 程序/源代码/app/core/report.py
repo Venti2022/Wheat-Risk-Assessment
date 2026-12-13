@@ -6,7 +6,7 @@ import html
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QMarginsF
+from PySide6.QtCore import QMarginsF, QUrl
 from PySide6.QtGui import QFont, QPageLayout, QPageSize, QPdfWriter, QTextDocument
 
 from .. import config
@@ -47,12 +47,26 @@ def _formula(text: str) -> str:
     )
 
 
+def _figure(name: str | None, caption: str = "") -> str:
+    """报告插图：图片以 QTextDocument 资源嵌入，宽度按 A4 正文宽（约 169 mm）。"""
+    if not name:
+        return ""
+    caption_html = (
+        f'<p align="center" style="color:{MUTED}; font-size:9pt;">{html.escape(caption)}</p>'
+        if caption
+        else ""
+    )
+    return f'<p align="center"><img src="{name}" width="1000"></p>' + caption_html
+
+
 def build_html(
     user: dict,
     production: list[dict],
     price: dict | None,
     generated_at: str | None = None,
+    chart_names: dict[str, str] | None = None,
 ) -> str:
+    charts = chart_names or {}
     stamp = generated_at or datetime.now().strftime("%Y-%m-%d %H:%M")
     parts: list[str] = []
     parts.append(
@@ -162,6 +176,12 @@ def build_html(
                 f'扩展不确定度 U = {diag["expanded"] / 1e4:.1f} 万吨'
                 f'（{diag["rel_u"] * 100:.1f}%）。</p>'
             )
+        parts.append(
+            _figure(
+                charts.get(f"prod:{item['country']}"),
+                f'{item["country"]}：实际产量（实线）与 {target} 年采用模型预测（虚线端点）',
+            )
+        )
 
     # 3 误差分析
     parts.append("<h2>3　误差分析</h2>")
@@ -205,6 +225,12 @@ def build_html(
         parts.append(_formula(diagnostics.FORMULAS["bias"][1]))
         parts.append(_formula(diagnostics.FORMULAS["grubbs"][1]))
         parts.append(_formula(diagnostics.FORMULAS["uncertainty"][1]))
+        parts.append(
+            _figure(
+                charts.get("residual"),
+                "三国滚动回测残差（实际 − 预测）：点越偏离零线，系统偏差越明显",
+            )
+        )
 
     if price:
         regression = price["fit"].get("stats") or {}
@@ -252,6 +278,12 @@ def build_html(
             "P<sub>i,t</sub> = α<sub>i</sub> + β<sub>1</sub>·P<sub>i,t-1</sub> + "
             "β<sub>2</sub>·W<sub>t-1</sub>；"
             f"β<sub>1</sub> = {fit['beta1']:.4f}，β<sub>2</sub> = {fit['beta2']:.4f}。</p>"
+        )
+        parts.append(
+            _figure(
+                charts.get("price"),
+                "三国出口单价历史（实线）与 12 步递推预测（虚线）",
+            )
         )
         parts.append(
             _table(
@@ -357,7 +389,11 @@ def build_html(
     return "<html><body style='line-height:1.5;'>" + "".join(parts) + "</body></html>"
 
 
-def render_pdf(html_text: str, target: Path) -> Path:
+def render_pdf(
+    html_text: str,
+    target: Path,
+    charts: dict[str, object] | None = None,
+) -> Path:
     target.parent.mkdir(parents=True, exist_ok=True)
     writer = QPdfWriter(str(target))
     writer.setPageSize(QPageSize(QPageSize.PageSizeId.A4))
@@ -368,6 +404,8 @@ def render_pdf(html_text: str, target: Path) -> Path:
     document = QTextDocument()
     # 雅黑 UI 在 QPdfWriter 里会丢小数点，用 Segoe UI 打底、中文回退到雅黑
     document.setDefaultFont(QFont(["Segoe UI", "Microsoft YaHei UI"], 10))
+    for name, image in (charts or {}).items():
+        document.addResource(QTextDocument.ImageResource, QUrl(name), image)
     document.setHtml(html_text)
     document.setPageSize(writer.pageLayout().paintRectPixels(writer.resolution()).size())
     document.print_(writer)

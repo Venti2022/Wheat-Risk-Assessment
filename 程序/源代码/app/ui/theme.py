@@ -314,6 +314,36 @@ QPushButton#Ghost:disabled {
     color: #B6B0A2;
     border-color: #EAE6DB;
 }
+QPushButton#ChipGhost {
+    background: transparent;
+    color: $INK_SOFT;
+    border: 1px solid #DDD8CB;
+    border-radius: 9px;
+    padding: 0px;
+    font-size: 12.5px;
+}
+QPushButton#ChipGhost:hover {
+    border-color: $PRIMARY;
+    color: $PRIMARY;
+}
+QPushButton#ChipGhost:disabled {
+    color: #B6B0A2;
+    border-color: #EAE6DB;
+}
+QPushButton#ChipPrimary {
+    background: $PRIMARY;
+    color: #FFFFFF;
+    border: 1px solid $PRIMARY;
+    border-radius: 9px;
+    padding: 0px;
+    font-size: 12.5px;
+}
+QPushButton#ChipPrimary:hover {
+    background: $PRIMARY_HOVER;
+}
+QPushButton#ChipPrimary:pressed {
+    background: $PRIMARY_DARK;
+}
 QPushButton#Link {
     background: transparent;
     border: none;

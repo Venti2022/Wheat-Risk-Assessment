@@ -11,7 +11,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
 
 from ... import config
-from ...core import models, report as core_report, store
+from ...core import models, report as core_report, report_charts, store
 from .base import Page, make_card
 
 
@@ -70,8 +70,8 @@ class ReportPage(Page):
 
         self.report_status = QLabel(
             "报告包含：数据概览、各国候选模型对比与采用公式、误差分析（残差诊断、"
-            "不确定度、回归显著性）、价格回归与 12 步预测、供给风险与结论。"
-            "生成后会自动打开，也可以直接打印。"
+            "不确定度、回归显著性）、价格回归与 12 步预测、供给风险与结论；"
+            "并配产量走势、价格走势与残差图。生成后会自动打开，也可以直接打印。"
         )
         self.report_status.setObjectName("Caption")
         self.report_status.setWordWrap(True)
@@ -213,9 +213,25 @@ class ReportPage(Page):
                 }
             )
 
-        text = core_report.build_html(self.user, production, price)
+        charts: dict[str, object] = {}
+        names: dict[str, str] = {}
+        for index, item in enumerate(production):
+            key = f"prod:{item['country']}"
+            name = f"chart_prod_{index}.png"
+            charts[name] = report_charts.production_chart(
+                item["points"], item["result"], item["chosen"]
+            )
+            names[key] = name
+        if price:
+            charts["chart_price.png"] = report_charts.price_chart(price)
+            names["price"] = "chart_price.png"
+        if production:
+            charts["chart_residual.png"] = report_charts.residual_chart(production)
+            names["residual"] = "chart_residual.png"
+
+        text = core_report.build_html(self.user, production, price, chart_names=names)
         path = core_report.report_path(self.uid)
-        core_report.render_pdf(text, path)
+        core_report.render_pdf(text, path, charts)
         try:
             shown = path.relative_to(config.data_root())
         except ValueError:

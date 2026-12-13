@@ -341,7 +341,7 @@ class ProductionPage(Page):
             head_row.addWidget(label)
         op_label = QLabel("操作")
         op_label.setObjectName("FieldLabel")
-        op_label.setFixedWidth(68)
+        op_label.setFixedWidth(72)
         op_label.setAlignment(Qt.AlignCenter)
         head_row.addWidget(op_label)
         self.rows_box.addWidget(header)
@@ -408,8 +408,10 @@ class ProductionPage(Page):
         row.addWidget(toggle)
 
         button = QPushButton("已采用" if item["key"] == chosen else "采用")
-        button.setObjectName("Primary" if item["recommended"] and item["key"] != chosen else "Ghost")
-        button.setFixedSize(68, 28)
+        button.setObjectName(
+            "ChipPrimary" if item["recommended"] and item["key"] != chosen else "ChipGhost"
+        )
+        button.setFixedSize(72, 30)
         button.setEnabled(item["key"] != chosen)
         button.setCursor(Qt.PointingHandCursor if item["key"] != chosen else Qt.ArrowCursor)
         if item["key"] != chosen:

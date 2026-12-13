@@ -25,7 +25,7 @@ from PySide6.QtGui import QFont  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from app import config  # noqa: E402
-from app.core import auth, db, diagnostics, models, stats, store  # noqa: E402
+from app.core import auth, db, diagnostics, models, report_charts, stats, store  # noqa: E402
 from app.ui.controller import AppController  # noqa: E402
 from app.ui.theme import apply_theme  # noqa: E402
 
@@ -221,10 +221,23 @@ def main() -> None:
                 "points": points,
             }
         )
-    html_text = core_report.build_html(alice, production, price_result)
+    charts = {
+        "chart_price.png": report_charts.price_chart(price_result),
+        "chart_residual.png": report_charts.residual_chart(production),
+    }
+    names = {"price": "chart_price.png", "residual": "chart_residual.png"}
+    for index, item in enumerate(production):
+        name = f"chart_prod_{index}.png"
+        charts[name] = report_charts.production_chart(
+            item["points"], item["result"], item["chosen"]
+        )
+        names[f"prod:{item['country']}"] = name
+    check(not charts["chart_price.png"].isNull(), "报告价格图可生成")
+    check(all(not image.isNull() for image in charts.values()), "报告插图全部生成")
+    html_text = core_report.build_html(alice, production, price_result, chart_names=names)
     pdf_path = core_report.report_path(alice["id"])
-    core_report.render_pdf(html_text, pdf_path)
-    check(pdf_path.exists() and pdf_path.stat().st_size > 5000, "分析报告 PDF 生成")
+    core_report.render_pdf(html_text, pdf_path, charts)
+    check(pdf_path.exists() and pdf_path.stat().st_size > 50000, "带图分析报告 PDF 生成")
     store.remove_production(alice["id"], "测试国")
 
     # 6) 账户隔离
