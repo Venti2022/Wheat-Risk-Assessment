@@ -6,6 +6,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
+    QDialog,
     QDoubleSpinBox,
     QFileDialog,
     QHBoxLayout,
@@ -256,7 +257,7 @@ class PricePage(Page):
             "2026-08,美国,305,345\n"
         )
         dialog = ManualPriceDialog(self, template)
-        if dialog.exec() != dialog.Accepted:
+        if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         path = config.data_root() / "_manual_price.csv"
         try:
@@ -504,9 +505,9 @@ class PricePage(Page):
 
         self.reg_note.setText(
             f"n = {reg.get('n', '—')} 个国家—月观测，"
-            f"R² = {reg.get('r2', 0):.4f}，调整 R² = {reg.get('adj_r2', 0):.4f}，"
-            f"F = {reg.get('f', 0):.1f}（p {_p_text(reg.get('p_f'))}），"
-            f"残差标准差 s = {reg.get('s', 0):.2f} 美元/吨。"
+            f"R² = {stats.fmt(reg.get('r2'), 4)}，调整 R² = {stats.fmt(reg.get('adj_r2'), 4)}，"
+            f"F = {stats.fmt(reg.get('f'), 1)}（p {_p_text(reg.get('p_f'))}），"
+            f"残差标准差 s = {stats.fmt(reg.get('s'))} 美元/吨。"
             "p < 0.05 说明该系数在 5% 水平显著；F 检验针对整个回归。"
         )
 

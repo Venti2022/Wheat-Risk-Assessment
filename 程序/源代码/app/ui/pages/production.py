@@ -7,6 +7,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QComboBox,
+    QDialog,
     QFileDialog,
     QHBoxLayout,
     QLabel,
@@ -198,7 +199,7 @@ class ProductionPage(Page):
 
     def _manual(self) -> None:
         dialog = ManualProductionDialog(self, self.country or "")
-        if dialog.exec() != dialog.Accepted:
+        if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         try:
             info = store.save_production(self.uid, dialog.country_name(), dialog.points())

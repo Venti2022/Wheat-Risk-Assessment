@@ -87,7 +87,7 @@ python run.py
 
 ```powershell
 python run.py --selftest        # 数据库 + 内置价格数据
-python tools\smoke.py           # 64 项：账户、导入、建模、公式、误差诊断、改密、导出、图表、隔离、移除
+python tools\smoke.py           # 68 项：账户、导入、手工录入对话框、建模、公式、误差诊断、改密、导出、图表、隔离、移除
 .\build_exe.ps1                 # 打包到 ..\发布
 ```
 

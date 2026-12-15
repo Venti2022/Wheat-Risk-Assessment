@@ -202,6 +202,69 @@ def main() -> None:
     check("测试国" in store.list_production(alice["id"]), "手动录入写进数据集")
     check(store.dataset_path(alice["id"], "测试国").exists(), "手动录入落到本账户目录")
 
+    # 5c) 对话框路径：点「保存并计算」后应 accept，页面要真的保存并重算
+    from PySide6.QtWidgets import QDialog, QTableWidgetItem
+
+    from app.ui.dialogs import ManualProductionDialog
+
+    def fill_dialog(dialog: ManualProductionDialog, name: str) -> None:
+        dialog.name_edit.setText(name)
+        for row in range(9):
+            dialog.table.setItem(row, 0, QTableWidgetItem(str(2014 + row)))
+            dialog.table.setItem(row, 1, QTableWidgetItem(str(35_000_000 + row * 400_000)))
+
+    dialog = ManualProductionDialog(None, "")
+    fill_dialog(dialog, "对话框国")
+    dialog._on_save()
+    check(dialog.result() == QDialog.DialogCode.Accepted, "产量手动录入点保存会确认关闭")
+
+    original_exec = ManualProductionDialog.exec
+
+    def fake_exec(self):
+        fill_dialog(self, "对话框国")
+        self._on_save()
+        return self.result()
+
+    ManualProductionDialog.exec = fake_exec
+    try:
+        production_page = controller.main.pages["production"]
+        production_page._manual()
+    finally:
+        ManualProductionDialog.exec = original_exec
+    check("对话框国" in store.list_production(alice["id"]), "手动录入经对话框保存到数据集")
+    check(
+        production_page.country == "对话框国"
+        and production_page._result().get("best") is not None,
+        "保存后页面立即重新计算模型",
+    )
+
+    price_page = controller.main.pages["price"]
+    saved_result = price_page.result
+    price_page.result = {
+        "fit": {
+            "beta1": 0.5,
+            "beta2": 0.1,
+            "intercepts": {"美国": 1.0},
+            "stats": {
+                "n": 24, "r2": 1.0, "adj_r2": 1.0, "f": None, "p_f": None, "s": 0.0, "params": [],
+            },
+        },
+        "backtest": {"美国": {"n": 5, "mae": 0.0, "rmse": 0.0, "half": 0.0}},
+        "countries": ["美国"],
+        "history": [],
+        "forecast": [],
+        "intervals": [],
+        "months": [],
+    }
+    try:
+        price_page._render_formula(["美国"])
+        degenerate_ok = True
+    except Exception:
+        degenerate_ok = False
+    finally:
+        price_page.result = saved_result
+    check(degenerate_ok, "R²=1（F 无定义）时回归说明不崩溃")
+
     from app.core import report as core_report
 
     production = []
