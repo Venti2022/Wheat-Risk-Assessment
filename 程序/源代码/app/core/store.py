@@ -9,7 +9,7 @@ from __future__ import annotations
 import csv
 import re
 import shutil
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from .. import config
@@ -314,8 +314,59 @@ def set_choice(user_id: int, country: str, model: str | None) -> None:
 
 
 # --------------------------------------------------------------------------- 价格
+def _normalize_month(text: str) -> str | None:
+    """把各种月份写法归一成 YYYY-MM：2023-01 / 2023/1 / 2023年1月 / 2023-01-01 / Excel 序列号。"""
+    value = (text or "").strip()
+    if not value:
+        return None
+    match = re.match(
+        r"^(\d{4})\s*[-/.年]\s*(\d{1,2})\s*月?(?:\s*[-/.]\s*\d{1,2}\s*日?)?(?:\s+.*)?$",
+        value,
+    )
+    if match:
+        month = int(match.group(2))
+        if 1 <= month <= 12:
+            return f"{int(match.group(1)):04d}-{month:02d}"
+        return None
+    # Excel 把日期复制成数字（距 1899-12-30 的天数）
+    if re.fullmatch(r"\d{5}(?:\.0+)?", value):
+        try:
+            day = datetime(1899, 12, 30) + timedelta(days=int(float(value)))
+        except (ValueError, OverflowError):
+            return None
+        return f"{day.year:04d}-{day.month:02d}"
+    return None
+
+
+def _price_table(text: str) -> tuple[list[str], list[list[str]]]:
+    """按行识别分隔符：制表符（Excel 复制）、英文/中文逗号、或空格。"""
+    lines = [
+        line
+        for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+        if line.strip()
+    ]
+    if not lines:
+        raise DatasetError("文件里没有数据行")
+    table: list[list[str]] = []
+    for line in lines:
+        if "\t" in line:
+            cells = next(csv.reader([line], delimiter="\t"))
+        elif "," in line or "，" in line:
+            cells = next(csv.reader([line.replace("，", ",")]))
+        else:
+            cells = line.split()
+        table.append([cell.strip() for cell in cells])
+    return table[0], table[1:]
+
+
 def parse_price(path: Path) -> dict:
-    headers, rows = _read_rows(path)
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise DatasetError("文件不是 UTF-8 编码，请另存为 CSV UTF-8 后再导入") from exc
+    except OSError as exc:
+        raise DatasetError(f"读不了这个文件：{exc}") from exc
+    headers, table_rows = _price_table(text)
     month_key = _pick(headers, MONTH_KEYS)
     price_key = _pick(headers, PRICE_KEYS)
     hrw_key = _pick(headers, HRW_KEYS)
@@ -324,11 +375,24 @@ def parse_price(path: Path) -> dict:
         raise DatasetError("缺少必需列：月份（或 month）与出口单价（或 价格 / price）")
     if not name_key:
         raise DatasetError("缺少「国家」列：一份价格文件里可以放多个国家，用这一列区分")
+    name_index = headers.index(name_key)
+
+    rows: list[dict] = []
+    for cells in table_rows:
+        extra = len(cells) - len(headers)
+        if extra > 0:
+            # 空格分隔时国家名本身带空格（如 United States），把多出来的格子并回国家列
+            cells = (
+                cells[:name_index]
+                + [" ".join(cells[name_index : name_index + extra + 1])]
+                + cells[name_index + extra + 1 :]
+            )
+        rows.append(dict(zip(headers, cells)))
 
     data = {}
     for row in rows:
-        month = (row.get(month_key) or "").strip()
-        if not re.fullmatch(r"\d{4}-\d{1,2}", month):
+        month = _normalize_month(row.get(month_key, ""))
+        if not month:
             continue
         country = _clean_country(row.get(name_key, ""))
         price = _number(row.get(price_key, ""))
@@ -342,7 +406,15 @@ def parse_price(path: Path) -> dict:
 
     months = sorted(data)
     if len(months) < 18:
-        raise DatasetError(f"只有 {len(months)} 个月的数据，至少需要 18 个月才能估计滞后回归")
+        hint = "；请检查月份列是否为 2023-01、2023/1、2023年1月 这类格式" if not months else ""
+        raise DatasetError(
+            f"只有 {len(months)} 个月的数据，至少需要 18 个月才能估计滞后回归{hint}"
+        )
+    if not any(item.get("hrw") for item in data.values()):
+        raise DatasetError(
+            "缺少「基准价」数据：回归式要用到上期世界银行 HRW 基准价 W（β₂·Wₜ₋₁），"
+            "请补上「基准价」这一列并保证每个月都有数值"
+        )
 
     countries = sorted({name for item in data.values() for name in item["countries"]})
     if len(countries) < 1:

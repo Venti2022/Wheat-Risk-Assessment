@@ -265,6 +265,46 @@ def main() -> None:
         price_page.result = saved_result
     check(degenerate_ok, "R²=1（F 无定义）时回归说明不崩溃")
 
+    # 5d) 价格手动录入：从 Excel 复制来的制表符 / 空格 / 中文日期都能识别
+    from app.ui.dialogs import ManualPriceDialog
+    import tempfile as _tempfile
+
+    fmt_dir = Path(_tempfile.mkdtemp(prefix="price_fmt_"))
+    tab_rows = ["月份\t国家\t出口单价\t基准价"]
+    for i in range(20):
+        year, month = 2023 + (i + 5) // 12, (i + 5) % 12 + 1
+        tab_rows.append(f"{year}/{month}/1\t美国\t{250 + month + i * 0.5}\t{300 + i % 5}")
+    tab_file = fmt_dir / "tabs.csv"
+    tab_file.write_text("\n".join(tab_rows), encoding="utf-8-sig")
+    check(len(store.parse_price(tab_file)["months"]) == 20, "价格粘贴：制表符+斜杠日期可识别")
+
+    space_rows = ["月份 国家 出口单价 基准价"]
+    for i in range(20):
+        year, month = 2023 + (i + 5) // 12, (i + 5) % 12 + 1
+        space_rows.append(f"{year}年{month}月 美国 {250 + month + i * 0.5} {300 + i % 5}")
+    space_file = fmt_dir / "spaces.csv"
+    space_file.write_text("\n".join(space_rows), encoding="utf-8")
+    check(len(store.parse_price(space_file)["months"]) == 20, "价格粘贴：空格+中文日期可识别")
+
+    original_price_exec = ManualPriceDialog.exec
+
+    def fake_price_exec(self):
+        self.edit.setPlainText("\n".join(tab_rows))
+        self._on_save()
+        return self.result()
+
+    ManualPriceDialog.exec = fake_price_exec
+    try:
+        price_page._manual()
+    finally:
+        ManualPriceDialog.exec = original_price_exec
+    check(
+        price_page.result is not None and len(price_page.result["months"]) == 20,
+        "价格手动粘贴保存后立即重新拟合",
+    )
+    store.import_price(alice["id"], SAMPLES / "出口单价.csv")
+    price_page._refresh()
+
     from app.core import report as core_report
 
     production = []

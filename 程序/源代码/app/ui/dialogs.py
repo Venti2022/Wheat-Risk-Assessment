@@ -166,8 +166,9 @@ class ManualPriceDialog(QDialog):
         layout.addWidget(title)
 
         hint = QLabel(
-            "第一行是表头，列之间用英文逗号或制表符分隔。必需列：月份（2026-09）、国家、出口单价；"
-            "可带基准价。至少 18 个月。"
+            "从 Excel 全选复制整张表（含表头）直接粘贴即可，列之间用制表符、英文/中文逗号或空格都行。"
+            "必需列：月份、国家、出口单价、基准价（世界银行 HRW 月度价）；月份写 2023-01、2023/1、"
+            "2023年1月 或 Excel 日期都可以，至少 18 个月。"
         )
         hint.setObjectName("Caption")
         hint.setWordWrap(True)
